@@ -27,6 +27,16 @@ export const createAuthSlice: StateCreator<AuthSlice> = (set) => ({
     // 1) Fuente preferente: sesión persistente de Supabase Auth (auth.uid()).
     // Se consulta de forma asíncrona; mientras tanto isAuthChecking sigue true
     // para no parpadear la pantalla de login en usuarios recurrentes.
+    if (!supabase) {
+      const stored = getStoredUser();
+      if (stored) {
+        set({ user: stored, isAuthenticated: true, isAuthChecking: false });
+      } else {
+        set({ isAuthChecking: false });
+      }
+      return;
+    }
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         set({

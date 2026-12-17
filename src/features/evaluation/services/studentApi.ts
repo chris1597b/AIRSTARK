@@ -17,7 +17,7 @@
  *   - El studentToken solo vive en memoria del llamador; nunca se loguea.
  */
 
-import { supabase } from '../../../services/supabaseClient.ts';
+import { requireSupabase } from '../../../services/supabaseClient.ts';
 
 // ── Códigos de error cerrados (§10 + SESSION_NOT_STARTED documentada) ────────
 
@@ -121,9 +121,10 @@ interface RpcEnvelope<T> {
 }
 
 async function callStudentRpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const client = requireSupabase();
   let res: { data: RpcEnvelope<T> | null; error: any };
   try {
-    res = await supabase.rpc(fn, args);
+    res = await client.rpc(fn, args);
   } catch {
     throw new StudentApiError(
       'NETWORK_ERROR',

@@ -33,7 +33,7 @@
  *   - is_correct se almacena pero no se expondrá a Unity en Fase 2
  */
 
-import { supabase } from '../../../services/supabaseClient.ts';
+import { requireSupabase } from '../../../services/supabaseClient.ts';
 import type { EvaluationDraft } from '../../quiz/types/evaluation.ts';
 import type { CreateSessionResponse, SessionStatus } from '../../quiz/types/evaluation.ts';
 
@@ -87,7 +87,7 @@ export class SessionServiceError extends Error {
 // ── Helper: verificar usuario autenticado ────────────────────────────────────
 
 async function requireAuthenticatedUser(): Promise<{ id: string; displayName: string }> {
-  const { data: { user }, error } = await supabase.auth.getUser();
+  const { data: { user }, error } = await requireSupabase().auth.getUser();
   if (error || !user) {
     throw new SessionServiceError(
       'Debes iniciar sesión para realizar esta operación.',
@@ -199,7 +199,7 @@ export async function createSession(
   notify('questions');
   notify('session');
 
-  const { data: rpcResult, error: rpcError } = await supabase.rpc(
+  const { data: rpcResult, error: rpcError } = await requireSupabase().rpc(
     'create_session_atomic',
     {
       p_name: draft.nombre,
@@ -295,10 +295,11 @@ async function createSessionLegacy(
   options: CreateSessionOptions,
   notify: (stage: CreateSessionStage) => void
 ): Promise<CreateSessionResponse> {
+  const client = requireSupabase();
   // ── Paso 0: Auth + Idempotencia temprana (paralelo) ────────────────────────
   const [authUser, { data: already }] = await Promise.all([
     requireAuthenticatedUser(),
-    supabase
+    client
       .from('sessions')
       .select('id, status, expires_at')
       .eq('idempotency_key', options.idempotencyKey!)
@@ -318,7 +319,7 @@ async function createSessionLegacy(
   // ── Paso 1: Resolver evaluación + modelo 3D en paralelo ────────────────────
   const model3dPromise: Promise<string | null> = (async () => {
     if (!draft.modeloSeleccionado) return null;
-    const { data: modelData } = await supabase
+    const { data: modelData } = await client
       .from('models_3d')
       .select('id')
       .eq('asset_key', draft.modeloSeleccionado)
@@ -332,7 +333,7 @@ async function createSessionLegacy(
 
   if (options.existingEvaluationId) {
     const [{ data: existing, error: existingError }, resolvedModel] = await Promise.all([
-      supabase
+      client
         .from('evaluations')
         .select('id')
         .eq('id', options.existingEvaluationId)
@@ -349,7 +350,7 @@ async function createSessionLegacy(
     model3dId = resolvedModel;
   } else {
     const [evalResult, resolvedModel] = await Promise.all([
-      supabase
+      client
         .from('evaluations')
         .insert({
           name: draft.nombre,
@@ -377,7 +378,7 @@ async function createSessionLegacy(
     notify('questions');
     await Promise.all(
       draft.preguntas.map(async (pregunta, qIndex) => {
-        const { data: questionData, error: questionError } = await supabase
+        const { data: questionData, error: questionError } = await client
           .from('questions')
           .insert({
             evaluation_id: evaluationId,
@@ -401,7 +402,7 @@ async function createSessionLegacy(
           is_correct: opt.isCorrect,
         }));
 
-        const { error: optionsError } = await supabase
+        const { error: optionsError } = await client
           .from('options')
           .insert(optionsToInsert);
 
@@ -435,7 +436,7 @@ async function createSessionLegacy(
   let sessionData: { id: string; status: SessionStatus; expires_at: string | null } | null = null;
   let sessionError: any = null;
   {
-    const first = await supabase
+    const first = await client
       .from('sessions')
       .insert(sessionPayload)
       .select('id, status, expires_at')
@@ -445,7 +446,7 @@ async function createSessionLegacy(
     if (sessionError && isMissingColumnError(sessionError, 'teacher_name')) {
       console.warn('[AIRSTARK] teacher_name no existe en vivo (legacy); reintentando sin la columna.');
       delete sessionPayload.teacher_name;
-      const retry = await supabase
+      const retry = await client
         .from('sessions')
         .insert(sessionPayload)
         .select('id, status, expires_at')
@@ -457,7 +458,7 @@ async function createSessionLegacy(
 
   if (sessionError) {
     if (sessionError.code === '23505') {
-      const { data: existingSession } = await supabase
+      const { data: existingSession } = await client
         .from('sessions')
         .select('id, status, expires_at')
         .eq('idempotency_key', options.idempotencyKey!)
@@ -507,7 +508,7 @@ async function createSessionLegacy(
  * RLS garantiza que solo ve SUS sesiones.
  */
 export async function listSessions(): Promise<SessionListItem[]> {
-  const { data, error } = await supabase
+  const { data, error } = await requireSupabase()
     .from('sessions')
     .select(`
       id,
@@ -551,7 +552,7 @@ export async function listSessions(): Promise<SessionListItem[]> {
  * RLS garantiza que solo el dueño puede verla.
  */
 export async function getSession(sessionId: string): Promise<SessionListItem | null> {
-  const { data, error } = await supabase
+  const { data, error } = await requireSupabase()
     .from('sessions')
     .select(`
       id,
@@ -617,7 +618,7 @@ export interface EvaluationListItem {
  * al crear una sesión, en lugar de duplicarlo.
  */
 export async function listEvaluations(): Promise<EvaluationListItem[]> {
-  const { data, error } = await supabase
+  const { data, error } = await requireSupabase()
     .from('evaluations')
     .select('id, name, description, created_at')
     .order('created_at', { ascending: false });
@@ -631,7 +632,7 @@ export async function listEvaluations(): Promise<EvaluationListItem[]> {
 }
 
 export async function listModels3D(): Promise<Model3DItem[]> {
-  const { data, error } = await supabase
+  const { data, error } = await requireSupabase()
     .from('models_3d')
     .select('id, name, asset_key, description')
     .order('name');

@@ -17,7 +17,7 @@
  * REGLA: auth.uid() de Supabase = fuente de verdad para ownership en RLS
  */
 
-import { supabase, supabaseUrl, supabaseAnonKey } from '../../../services/supabaseClient.ts';
+import { supabase, supabaseUrl, supabaseAnonKey, isSupabaseConfigured, requireSupabase } from '../../../services/supabaseClient.ts';
 import type { User, Session } from '@supabase/supabase-js';
 import type { AuthenticatedUser } from '../../quiz/types/evaluation.ts';
 
@@ -53,6 +53,7 @@ export function mapSupabaseUserToAuthenticatedUser(user: User): AuthenticatedUse
  * consulta mostramos el problema real: es configuración del dashboard.
  */
 export async function isGoogleProviderEnabled(): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
     const settingsUrl = new URL('/auth/v1/settings', supabaseUrl).toString();
     const res = await fetch(settingsUrl, { headers: { apikey: supabaseAnonKey } });
@@ -83,7 +84,8 @@ export async function isGoogleProviderEnabled(): Promise<boolean> {
  * unos segundos no hubo navegación.
  */
 export async function signInWithGoogleSupabase(): Promise<void> {
-  const { error } = await supabase.auth.signInWithOAuth({
+  const client = requireSupabase();
+  const { error } = await client.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo: window.location.origin,
@@ -107,6 +109,7 @@ export async function signInWithGoogleSupabase(): Promise<void> {
  * IMPORTANTE: Usar getUser() en lugar de getSession() para verificación segura.
  */
 export async function getSupabaseCurrentUser(): Promise<User | null> {
+  if (!supabase) return null;
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error) {
     console.error('[AIRSTARK] Error al obtener usuario de Supabase:', error.message);
@@ -120,6 +123,7 @@ export async function getSupabaseCurrentUser(): Promise<User | null> {
  * Usar solo cuando se necesite el token explícitamente.
  */
 export async function getSupabaseSession(): Promise<Session | null> {
+  if (!supabase) return null;
   const { data: { session } } = await supabase.auth.getSession();
   return session;
 }
@@ -127,6 +131,7 @@ export async function getSupabaseSession(): Promise<Session | null> {
 // ── Sign Out ─────────────────────────────────────────────────────────────────
 
 export async function signOutSupabase(): Promise<void> {
+  if (!supabase) return;
   const { error } = await supabase.auth.signOut();
   if (error) {
     console.error('[AIRSTARK] Error al cerrar sesión en Supabase:', error.message);
@@ -145,6 +150,7 @@ export async function signOutSupabase(): Promise<void> {
 export function onSupabaseAuthStateChange(
   callback: (state: SupabaseAuthState) => void
 ): () => void {
+  if (!supabase) return () => {};
   const { data: { subscription } } = supabase.auth.onAuthStateChange(
     (_event, session) => {
       callback({

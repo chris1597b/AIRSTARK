@@ -14,33 +14,51 @@
  *   - El cliente maneja sesiones automáticamente via cookies
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '';
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
+
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 // Exportadas SOLO para consultas públicas a /auth/v1/settings (preflight de
 // providers en supabaseAuth.ts). La anon key es pública por diseño; NUNCA
 // colocar aquí una service_role key.
 export { supabaseUrl, supabaseAnonKey };
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error(
-    '[AIRSTARK] Supabase no configurado.\n' +
-    'Asegúrate de tener VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en .env.local'
+if (!isSupabaseConfigured) {
+  console.warn(
+    '[AIRSTARK] Supabase no configurado. ' +
+    'Agrega VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en .env.local para habilitar autenticación y evaluaciones.'
   );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    // Persistir la sesión en localStorage (compatible con recarga de página)
-    persistSession: true,
-    // Detectar y restaurar sesión desde la URL (necesario para OAuth callback)
-    detectSessionInUrl: true,
-    // Usar PKCE flow para mayor seguridad con Google OAuth
-    flowType: 'pkce',
-  },
-});
+export const supabase: SupabaseClient | null = isSupabaseConfigured
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        // Persistir la sesión en localStorage (compatible con recarga de página)
+        persistSession: true,
+        // Detectar y restaurar sesión desde la URL (necesario para OAuth callback)
+        detectSessionInUrl: true,
+        // Usar PKCE flow para mayor seguridad con Google OAuth
+        flowType: 'pkce',
+      },
+    })
+  : null;
+
+/**
+ * Devuelve el cliente de Supabase o lanza un error descriptivo si falta `.env.local`.
+ * Permite que la app arranque en modo Invitado sin bloquear el visor 3D.
+ */
+export function requireSupabase(): SupabaseClient {
+  if (!supabase) {
+    throw new Error(
+      '[AIRSTARK] Supabase no configurado.\n' +
+      'Asegúrate de tener VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en .env.local'
+    );
+  }
+  return supabase;
+}
 
 // ── Tipos de base de datos (generados conceptualmente — se actualizarán con generate_typescript_types) ──
 

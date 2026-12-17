@@ -17,7 +17,7 @@
  *     feedback inmediato en el dispositivo.
  */
 
-import { supabase } from '../../../services/supabaseClient.ts';
+import { requireSupabase } from '../../../services/supabaseClient.ts';
 import { SessionServiceError } from './sessionService.ts';
 
 // ── Tipos (claves PascalCase = forma exacta que consume Unity) ───────────────
@@ -99,7 +99,7 @@ export async function getUnitySessionPayload(sessionId: string): Promise<UnitySe
     throw new SessionServiceError('Identificador de sesión no válido.', 'VALIDATION_ERROR');
   }
 
-  const { data, error } = await supabase.rpc('get_unity_session_payload', {
+  const { data, error } = await requireSupabase().rpc('get_unity_session_payload', {
     p_session_id: sessionId,
   });
 

@@ -8,7 +8,7 @@
  * esta capa está lista para enchufar Realtime después sin cambiar la UI.
  */
 
-import { supabase } from '../../../services/supabaseClient.ts';
+import { requireSupabase } from '../../../services/supabaseClient.ts';
 import { SessionServiceError } from './sessionService.ts';
 
 export type ProfessorStudentStatus = 'connected' | 'in_progress' | 'completed' | 'disconnected';
@@ -45,7 +45,9 @@ export async function getSessionProgress(sessionId: string): Promise<SessionProg
     throw new SessionServiceError('Identificador de sesión no válido.', 'VALIDATION_ERROR');
   }
 
-  const { data: session, error: sessionError } = await supabase
+  const client = requireSupabase();
+
+  const { data: session, error: sessionError } = await client
     .from('sessions')
     .select('id, status, evaluation_id')
     .eq('id', sessionId)
@@ -58,7 +60,7 @@ export async function getSessionProgress(sessionId: string): Promise<SessionProg
     );
   }
 
-  const { data: students, error: studentsError } = await supabase
+  const { data: students, error: studentsError } = await client
     .from('session_students')
     .select('id, student_name, status, score, answered_count, joined_at, completed_at')
     .eq('session_id', sessionId)
@@ -71,7 +73,7 @@ export async function getSessionProgress(sessionId: string): Promise<SessionProg
 
   let totalQuestions = 0;
   if (session.evaluation_id) {
-    const { count } = await supabase
+    const { count } = await client
       .from('questions')
       .select('id', { count: 'exact', head: true })
       .eq('evaluation_id', session.evaluation_id);

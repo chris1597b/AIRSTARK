@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { initializeGoogleAuth, renderGoogleButton, signInWithGoogle } from '../services/googleAuth.ts';
 import { loginWithGoogle } from '../../quiz/services/evaluationApi.ts';
 import { signInWithGoogleSupabase, isGoogleProviderEnabled } from '../services/supabaseAuth.ts';
+import { isSupabaseConfigured } from '../../../services/supabaseClient.ts';
 import type { AuthenticatedUser } from '../../quiz/types/evaluation.ts';
 
 interface AuthScreenProps {
@@ -16,7 +17,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated, onGuest
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
   const hasClientId = !!import.meta.env.VITE_GOOGLE_CLIENT_ID;
-  const hasSupabase = !!import.meta.env.VITE_SUPABASE_URL;
+  const hasSupabase = isSupabaseConfigured;
 
   // Fade-in on mount
   useEffect(() => {
@@ -297,6 +298,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated, onGuest
             <span className="text-[10px] font-semibold uppercase tracking-widest text-gray-600">o</span>
             <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.07)' }} />
           </div>
+
+          {/* Aviso cuando Supabase no está configurado en .env.local */}
+          {!hasSupabase && (
+            <div
+              className="w-full px-4 py-3 rounded-xl text-xs text-amber-200/90 text-center"
+              style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.22)' }}
+            >
+              <span className="font-semibold text-amber-300">Supabase no configurado:</span> agrega{' '}
+              <code className="text-teal-300">VITE_SUPABASE_URL</code> y{' '}
+              <code className="text-teal-300">VITE_SUPABASE_ANON_KEY</code> en{' '}
+              <code className="text-teal-300">.env.local</code> para habilitar el inicio de sesión y evaluaciones.
+            </div>
+          )}
 
           {/* Guest option */}
           <button
