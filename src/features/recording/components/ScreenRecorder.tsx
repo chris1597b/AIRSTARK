@@ -2,6 +2,25 @@ import React, { useState, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { useAppStore } from '../../../store/useAppStore.ts';
 
+function describeRecorderError(err: any): string {
+  const name = err?.name || '';
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'Permiso denegado. Elige una pestaña/pantalla y acepta la captura de pantalla.';
+    case 'NotFoundError':
+      return 'No se encontró ninguna pantalla para compartir.';
+    case 'NotReadableError':
+      return 'La pantalla está siendo capturada por otra aplicación.';
+    case 'NotSupportedError':
+      return 'Este navegador no soporta la grabación de pantalla solicitada.';
+    case 'SecurityError':
+      return 'El navegador bloqueó la captura por política de seguridad.';
+    default:
+      return 'No se pudo iniciar la grabación. Asegúrate de dar los permisos necesarios.';
+  }
+}
+
 export const ScreenRecorder: React.FC = () => {
     const mediaRecorderSupported = useAppStore((s) => s.mediaRecorder);
     const cameraSupported = useAppStore((s) => s.camera);
@@ -49,10 +68,12 @@ export const ScreenRecorder: React.FC = () => {
             const originalOpacities = excalidrawCanvases.map(c => c.style.opacity);
             excalidrawCanvases.forEach(c => c.style.opacity = '0');
 
-            // 3. Capturar la UI (DOM) en transparente con html2canvas
+            // 3. Capturar la UI (DOM) en transparente con html2canvas.
+            // allowTaint debe ser false: con true, una imagen externa (avatar de Google)
+            // "contamina" el canvas y toDataURL lanza SecurityError en Chrome/Firefox/Safari.
             const domCanvas = await html2canvas(document.body, {
                 useCORS: true,
-                allowTaint: true,
+                allowTaint: false,
                 scale: dpr,
                 backgroundColor: null,
                 logging: false,
@@ -102,6 +123,7 @@ export const ScreenRecorder: React.FC = () => {
             // Capa 2: Dibujos de Excalidraw (manualmente para aplicar el filtro de dark theme)
             if (excalidrawCanvases.length > 0) {
                 // Excalidraw en modo oscuro usa este filtro. Lo aplicamos aquí para que los trazos se vean blancos.
+                // Nota: ctx.filter no existe en Safari < 17; se ignora sin romper la captura.
                 ctx.filter = 'invert(93%) hue-rotate(180deg)';
                 excalidrawCanvases.forEach(canvas => {
                     // Los canvas de excalidraw ya están a resolución completa, pero los dibujamos al tamaño WxH
@@ -129,15 +151,26 @@ export const ScreenRecorder: React.FC = () => {
     // --- Grabación de Pantalla ---
     const startRecording = async () => {
         if (!mediaRecorderSupported || typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
-            alert("Tu navegador no soporta grabación de pantalla (MediaRecorder API).");
+            alert("Tu navegador no soporta grabación de pantalla (MediaRecorder / getDisplayMedia). Usa Chrome, Edge, Brave o Firefox actualizados.");
             return;
         }
 
+        let audioContext: AudioContext | null = null;
         try {
-            const screenStream = await navigator.mediaDevices.getDisplayMedia({
-                video: { frameRate: { ideal: 30 } },
-                audio: true
-            });
+            // Firefox puede rechazar audio:true en getDisplayMedia; reintentar solo con video.
+            let screenStream: MediaStream;
+            try {
+                screenStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: { frameRate: { ideal: 30 } },
+                    audio: true
+                });
+            } catch (audioErr: any) {
+                if (audioErr?.name === 'NotAllowedError' || audioErr?.name === 'PermissionDeniedError') throw audioErr;
+                screenStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: { frameRate: { ideal: 30 } },
+                    audio: false
+                });
+            }
 
             let micStream: MediaStream | null = null;
             if (cameraSupported && navigator.mediaDevices?.getUserMedia) {
@@ -149,21 +182,30 @@ export const ScreenRecorder: React.FC = () => {
             }
 
             const tracks = [...screenStream.getVideoTracks()];
-            const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-            const destination = audioContext.createMediaStreamDestination();
+            const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
 
-            if (screenStream.getAudioTracks().length > 0) {
-                const source1 = audioContext.createMediaStreamSource(screenStream);
-                source1.connect(destination);
-            }
-            if (micStream && micStream.getAudioTracks().length > 0) {
-                const source2 = audioContext.createMediaStreamSource(micStream);
-                source2.connect(destination);
-            }
+            if (AudioCtx && (screenStream.getAudioTracks().length > 0 || (micStream && micStream.getAudioTracks().length > 0))) {
+                audioContext = new AudioCtx();
+                if (audioContext.state === 'suspended') {
+                    try { await audioContext.resume(); } catch { /* ignorar */ }
+                }
+                const destination = audioContext.createMediaStreamDestination();
 
-            const combinedAudioTrack = destination.stream.getAudioTracks()[0];
-            if (combinedAudioTrack) {
-                tracks.push(combinedAudioTrack);
+                if (screenStream.getAudioTracks().length > 0) {
+                    const source1 = audioContext.createMediaStreamSource(screenStream);
+                    source1.connect(destination);
+                }
+                if (micStream && micStream.getAudioTracks().length > 0) {
+                    const source2 = audioContext.createMediaStreamSource(micStream);
+                    source2.connect(destination);
+                }
+
+                const combinedAudioTrack = destination.stream.getAudioTracks()[0];
+                if (combinedAudioTrack) {
+                    tracks.push(combinedAudioTrack);
+                } else if (screenStream.getAudioTracks().length > 0) {
+                    tracks.push(screenStream.getAudioTracks()[0]);
+                }
             } else if (screenStream.getAudioTracks().length > 0) {
                 tracks.push(screenStream.getAudioTracks()[0]);
             }
@@ -172,16 +214,21 @@ export const ScreenRecorder: React.FC = () => {
             streamsRef.current = [screenStream];
             if (micStream) streamsRef.current.push(micStream);
 
+            // Elegir el primer formato soportado. Si ninguno lo está, dejar que el navegador use su valor por defecto.
             const possibleTypes = [
                 'video/mp4;codecs=h264,aac',
                 'video/mp4',
                 'video/webm;codecs=vp9,opus',
+                'video/webm;codecs=vp8,opus',
                 'video/webm'
             ];
-            const mimeType = possibleTypes.find(type => MediaRecorder.isTypeSupported(type)) || 'video/webm';
-            const extension = mimeType.includes('mp4') ? 'mp4' : 'webm';
+            const canCheckTypes = typeof (MediaRecorder as any).isTypeSupported === 'function';
+            const mimeType = canCheckTypes
+                ? possibleTypes.find(type => MediaRecorder.isTypeSupported(type))
+                : undefined;
 
-            const recorder = new MediaRecorder(combinedStream, { mimeType });
+            const options: MediaRecorderOptions = mimeType ? { mimeType } : {};
+            const recorder = new MediaRecorder(combinedStream, options);
             const chunks: Blob[] = [];
 
             recorder.ondataavailable = (e) => {
@@ -189,7 +236,9 @@ export const ScreenRecorder: React.FC = () => {
             };
 
             recorder.onstop = () => {
-                const blob = new Blob(chunks, { type: mimeType });
+                const actualType = recorder.mimeType || mimeType || 'video/webm';
+                const extension = actualType.includes('mp4') ? 'mp4' : 'webm';
+                const blob = new Blob(chunks, { type: actualType });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
@@ -197,7 +246,8 @@ export const ScreenRecorder: React.FC = () => {
                 a.click();
                 URL.revokeObjectURL(url);
                 streamsRef.current.forEach(s => s.getTracks().forEach(t => t.stop()));
-                if (audioContext.state !== 'closed') audioContext.close();
+                streamsRef.current = [];
+                if (audioContext && audioContext.state !== 'closed') audioContext.close();
             };
 
             mediaRecorderRef.current = recorder;
@@ -211,9 +261,12 @@ export const ScreenRecorder: React.FC = () => {
 
             screenStream.getVideoTracks()[0].onended = () => stopRecording();
 
-        } catch (err) {
+        } catch (err: any) {
             console.error("Error starting recording:", err);
-            alert("No se pudo iniciar la grabación. Asegúrate de dar los permisos necesarios.");
+            streamsRef.current.forEach(s => s.getTracks().forEach(t => t.stop()));
+            streamsRef.current = [];
+            if (audioContext && audioContext.state !== 'closed') audioContext.close();
+            alert(describeRecorderError(err));
         }
     };
 

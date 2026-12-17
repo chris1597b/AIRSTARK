@@ -70,6 +70,7 @@ const App: React.FC = () => {
 
   // Feature Support State
   const cameraSupported = useAppStore((s) => s.camera);
+  const cameraReason = useAppStore((s) => s.cameraReason);
   const speechSupported = useAppStore((s) => s.speechRecognition);
   const initFeatureSupport = useAppStore((s) => s.initFeatureSupport);
 
@@ -145,12 +146,24 @@ const App: React.FC = () => {
       }, 500);
     };
 
+    const onError = (event: any) => {
+      const detail = event?.detail || {};
+      console.error('[AIRSTARK] Error al cargar modelo 3D:', { src: event?.target?.src || modelSrc, detail });
+      const sourceError = detail?.sourceError || detail?.type;
+      setModelLoadState({
+        status: 'error',
+        message: `No se pudo cargar el modelo 3D (${event?.target?.src || modelSrc}).${sourceError ? ` Detalle: ${sourceError}` : ''}`
+      });
+    };
+
     viewer.addEventListener('progress', onProgress);
     viewer.addEventListener('load', onLoad);
+    viewer.addEventListener('error', onError);
 
     return () => {
       viewer.removeEventListener('progress', onProgress);
       viewer.removeEventListener('load', onLoad);
+      viewer.removeEventListener('error', onError);
     };
   }, [isAuthenticated]);
 
@@ -342,11 +355,17 @@ const App: React.FC = () => {
   }, [mode]);
 
   // Effect to handle model source changes based on mode and transparency
+  const prevModelSrcRef = useRef<string>(modelSrc);
   useEffect(() => {
-    if (mode === AppMode.NAVIGATION) {
-      setModelSrc(isTransparent ? '/corazoncompleto.glb' : '/corazonfilial.glb');
-    } else {
-      setModelSrc('/corazonfilial.glb');
+    const nextSrc = mode === AppMode.NAVIGATION && isTransparent ? '/corazoncompleto.glb' : '/corazonfilial.glb';
+
+    // Solo reiniciar el loader si el archivo cambia de verdad; si no, model-viewer
+    // no vuelve a emitir 'load' y el overlay de carga quedaría pegado.
+    if (prevModelSrcRef.current !== nextSrc) {
+      prevModelSrcRef.current = nextSrc;
+      setModelSrc(nextSrc);
+      setModelLoadState({ status: 'loading' });
+      setLoadingProgress(0);
     }
 
     // Imperative control of model animation (autoplay)
@@ -374,15 +393,15 @@ const App: React.FC = () => {
   // Determine if voice is active (either via Hand Gesture OR Manual Toggle)
   const isVoiceActive = gestureState.mode === 'VOICE' || isVoiceManual;
 
-  if (isAuthChecking) {
-    return <div className="w-screen h-screen bg-gray-900" />;
-  }
-
-  // Module Access Stubs
+  // Module Access Stubs (called unconditionally before any early return)
   const hasExploreAccess = useModuleAccess('exploration');
   const hasQuizAccess = useModuleAccess('quiz');
   const hasNavigationAccess = useModuleAccess('navigation');
   // const hasClinicalCaseAccess = useModuleAccess('clinical-case'); // Not explicitly matched to a mode yet, but available
+
+  if (isAuthChecking) {
+    return <div className="w-screen h-screen bg-gray-900" />;
+  }
 
   if (!isAuthenticated) {
     return (
@@ -415,7 +434,6 @@ const App: React.FC = () => {
         min-camera-orbit={lockedOrbit ? `${lockedOrbit.theta}deg ${lockedOrbit.phi}deg 0m` : "auto auto 0m"}
         max-camera-orbit={lockedOrbit ? `${lockedOrbit.theta}deg ${lockedOrbit.phi}deg auto` : "auto auto auto"}
         style={{ width: '100%', height: '100%' }}
-        onError={() => setModelLoadState({ status: 'error', message: 'No se pudo cargar el modelo 3D (corazonfilial.glb).' })}
       >
         {modelSrc && mode !== AppMode.NAVIGATION && ANATOMY_DATA.map((part) => {
           const isSelected = selectedPart?.id === part.id;
@@ -480,6 +498,13 @@ const App: React.FC = () => {
       <div className="hidden" id="camera-error-handler">
         {/* Este div podría ser usado para inyectar errores de MediaPipe si fuera necesario */}
       </div>
+
+      {/* Aviso cuando la cámara no está disponible (HTTP, navegador o app externa como eShare) */}
+      {cameraReason && (
+        <div className="absolute top-4 left-4 z-[70] max-w-xs px-4 py-2 rounded-xl bg-amber-950/90 border border-amber-500/50 text-amber-200 text-xs shadow-lg">
+          <span className="font-bold">Cámara no disponible: </span>{cameraReason}
+        </div>
+      )}
 
 
 
@@ -577,10 +602,10 @@ const App: React.FC = () => {
             ) : (
               <div
                 className="px-3 py-1.5 rounded-full bg-gray-800/80 border border-gray-700 text-gray-400 text-xs font-medium flex items-center gap-1.5 cursor-not-allowed select-none"
-                title="El reconocimiento de voz requiere Chrome o Edge"
+                title="El reconocimiento de voz requiere Chrome, Edge o Brave (Firefox no lo soporta)"
               >
                 <svg className="w-3.5 h-3.5 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
-                <span>Voz (Chrome/Edge)</span>
+                <span>Voz (Chrome/Edge/Brave)</span>
               </div>
             )}
 
@@ -669,7 +694,7 @@ const App: React.FC = () => {
               gestureState.mode === 'VOICE' ? 'border-pink-500' :
                 gestureState.mode === 'ZOOMING' ? 'border-blue-400' : 'border-gray-600'
             }`}>
-            <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover transform -scale-x-100" playsInline></video>
+            <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover transform -scale-x-100" autoPlay muted playsInline></video>
             <canvas ref={canvasRef} className="absolute inset-0 w-full h-full transform -scale-x-100"></canvas>
 
             {/* Status Text */}

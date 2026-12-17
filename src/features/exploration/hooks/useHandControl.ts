@@ -16,6 +16,31 @@ interface CameraState {
   radius: number;
 }
 
+/** Traduce errores de getUserMedia/MediaPipe a mensajes claros para el usuario. */
+export function describeCameraError(err: any): string {
+  const name = err?.name || '';
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'Permiso de cámara denegado. Actívalo en el candado de la barra de direcciones del navegador.';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'No se encontró ninguna cámara conectada.';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'La cámara está en uso por otra aplicación (p. ej. eShare, Zoom o Teams). Ciérrala y reintenta.';
+    case 'OverconstrainedError':
+    case 'ConstraintNotSatisfiedError':
+      return 'La cámara no cumple los requisitos de resolución solicitados.';
+    case 'SecurityError':
+      return 'El navegador bloqueó la cámara por política de seguridad (usa HTTPS o localhost).';
+    case 'AbortError':
+      return 'La cámara se interrumpió antes de iniciar. Reintenta.';
+    default:
+      return 'No se pudo iniciar la cámara. Revisa los permisos del navegador.';
+  }
+}
+
 export const useHandControl = (
   videoRef: React.RefObject<HTMLVideoElement>,
   canvasRef: React.RefObject<HTMLCanvasElement>,
@@ -40,9 +65,24 @@ export const useHandControl = (
       return;
     }
 
+    // Si la app está embebida y la política bloquea la cámara, avisar antes de fallar.
+    const policy: any = (document as any).featurePolicy || (document as any).permissionsPolicy;
+    if (policy && typeof policy.allowsFeature === 'function') {
+      try {
+        if (!policy.allowsFeature('camera')) {
+          setCameraError('El contenedor externo (p. ej. eShare) bloquea la cámara. Abre AIRSTARK en una pestaña del navegador o permite "camera" en el iframe.');
+          return;
+        }
+      } catch { /* ignorar */ }
+    }
+
     let camera: any;
     let hands: any;
     let rafId: number;
+    let cancelled = false;
+    let waitTimer: number | null = null;
+    let waitStartedAt = Date.now();
+    const WAIT_TIMEOUT_MS = 15000;
 
     const onResults = (results: any) => {
       const canvas = canvasRef.current;
@@ -82,9 +122,11 @@ export const useHandControl = (
       if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
         const landmarks = results.multiHandLandmarks[0];
 
-        // Draw hands
-        window.drawConnectors(ctx, landmarks, window.HAND_CONNECTIONS, { color: '#ef4444', lineWidth: 2 });
-        window.drawLandmarks(ctx, landmarks, { color: '#ffffff', lineWidth: 1, radius: 2 });
+        // Draw hands (guard: utilidades de dibujo pueden no haber cargado en CDN)
+        if (typeof window.drawConnectors === 'function' && typeof window.drawLandmarks === 'function') {
+          window.drawConnectors(ctx, landmarks, window.HAND_CONNECTIONS, { color: '#ef4444', lineWidth: 2 });
+          window.drawLandmarks(ctx, landmarks, { color: '#ffffff', lineWidth: 1, radius: 2 });
+        }
 
         // Gesture Logic
         const isFingerExtended = (idx: number, pipIdx: number) => {
@@ -155,42 +197,57 @@ export const useHandControl = (
       ctx.restore();
     };
 
-    // Initialize MediaPipe
+    // Initialize MediaPipe (espera con timeout para no quedar en bucle si el CDN está bloqueado)
     const initMediaPipe = async () => {
-      if (!window.Hands) {
-        setTimeout(initMediaPipe, 500);
+      if (cancelled) return;
+      const ready = !!window.Hands && !!window.Camera;
+      if (!ready) {
+        if (Date.now() - waitStartedAt > WAIT_TIMEOUT_MS) {
+          setCameraError('No se pudo cargar MediaPipe desde el CDN. Revisa tu conexión o un bloqueador de scripts.');
+          return;
+        }
+        waitTimer = window.setTimeout(initMediaPipe, 500);
         return;
       }
 
-      hands = new window.Hands({ locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
-      hands.setOptions({
-        maxNumHands: 1,
-        modelComplexity: 1,
-        minDetectionConfidence: 0.6,
-        minTrackingConfidence: 0.6
-      });
-      hands.onResults(onResults);
-
-      if (videoRef.current) {
-        camera = new window.Camera(videoRef.current, {
-          onFrame: async () => {
-            try {
-              if (videoRef.current && videoRef.current.videoWidth > 0) {
-                await hands.send({ image: videoRef.current });
-              }
-            } catch (e) {
-              console.warn("MediaPipe WebGL send error (ignorado):", e);
-            }
-          },
-          width: 320,
-          height: 240
+      try {
+        hands = new window.Hands({ locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.6
         });
-        try {
-          camera.start();
-        } catch (e) {
-          console.error('useHandControl: fallo al iniciar cámara', e);
-          setCameraError('Error al iniciar cámara');
+        hands.onResults(onResults);
+
+        if (videoRef.current) {
+          // Compatibilidad iOS/Safari/Firefox: el video debe estar silenciado y en línea.
+          videoRef.current.muted = true;
+          videoRef.current.playsInline = true;
+          videoRef.current.setAttribute('playsinline', 'true');
+          videoRef.current.setAttribute('muted', 'true');
+
+          camera = new window.Camera(videoRef.current, {
+            onFrame: async () => {
+              try {
+                if (videoRef.current && videoRef.current.videoWidth > 0) {
+                  await hands.send({ image: videoRef.current });
+                }
+              } catch (e) {
+                console.warn("MediaPipe WebGL send error (ignorado):", e);
+              }
+            },
+            width: 320,
+            height: 240
+          });
+          // camera.start() devuelve una Promesa: sin await los errores de permiso
+          // (NotAllowedError, NotReadableError) se perdían como unhandled rejection.
+          await camera.start();
+          if (!cancelled) setCameraError(null);
         }
+      } catch (e: any) {
+        console.error('useHandControl: fallo al iniciar cámara', e);
+        if (!cancelled) setCameraError(describeCameraError(e));
       }
     };
 
@@ -202,6 +259,7 @@ export const useHandControl = (
     // Higher lerp factor (0.28) makes velocity feel snappy and eliminates the
     // "stopping" sensation that was caused by the previous 0.15 factor.
     const physicsLoop = () => {
+      if (cancelled) return;
       const LERP = gestureModeRef.current === 'ROTATING' ? 0.28 : 0.18;
 
       smoothVelocity.current.theta += (velocity.current.theta - smoothVelocity.current.theta) * LERP;
@@ -237,8 +295,19 @@ export const useHandControl = (
     rafId = requestAnimationFrame(physicsLoop);
 
     return () => {
-      if (camera) camera.stop();
-      if (hands) hands.close();
+      cancelled = true;
+      if (waitTimer !== null) clearTimeout(waitTimer);
+      if (camera) {
+        try { camera.stop(); } catch { /* ignorar */ }
+      }
+      if (hands) {
+        try { hands.close(); } catch { /* ignorar */ }
+      }
+      if (videoRef.current?.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach((t) => t.stop());
+        videoRef.current.srcObject = null;
+      }
       cancelAnimationFrame(rafId);
     };
   }, [videoRef, canvasRef, active]);

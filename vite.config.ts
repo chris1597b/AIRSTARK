@@ -9,6 +9,10 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 3000,
       host: '0.0.0.0',
+      headers: {
+        // Permite cámara, micrófono y captura de pantalla en dev (igual que vercel.json)
+        'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), autoplay=(self)',
+      },
       proxy: {
         '/api': {
           target: 'http://localhost:3001',
