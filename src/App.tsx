@@ -6,6 +6,7 @@ import { InfoPanel } from './features/exploration/components/InfoPanel.tsx';
 import { VoiceControl } from './features/exploration/components/VoiceControl.tsx';
 const ExcalidrawEditor = React.lazy(() => import('./features/whiteboard/components/ExcalidrawEditor.tsx').then(m => ({ default: m.ExcalidrawEditor })));
 import { Evaluation } from './features/quiz/components/Evaluation.tsx';
+import { AnatomyModule } from './features/anatomy/AnatomyModule.tsx';
 import { AuthScreen } from './features/auth/components/AuthScreen.tsx';
 import { signOut } from './features/auth/services/googleAuth.ts';
 import { logout } from './features/quiz/services/evaluationApi.ts';
@@ -381,11 +382,13 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {modelLoadState.status === 'loading' && (
+      {modelLoadState.status === 'loading' && mode !== AppMode.ANATOMY && (
         <ModelLoadingOverlay loadingProgress={loadingProgress} />
       )}
 
       {mode === AppMode.EVALUATION && <Evaluation onExit={() => setMode(AppMode.EXPLORE)} />}
+
+      {mode === AppMode.ANATOMY && <AnatomyModule onClose={() => setMode(AppMode.EXPLORE)} />}
 
     </div>
   );

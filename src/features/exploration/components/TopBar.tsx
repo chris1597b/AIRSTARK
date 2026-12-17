@@ -61,6 +61,12 @@ export const TopBar: React.FC<TopBarProps> = ({
             Explorar
           </button>
           <button
+            onClick={() => setMode(AppMode.ANATOMY)}
+            className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${mode === AppMode.ANATOMY ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
+          >
+            Anatomía
+          </button>
+          <button
             onClick={() => setMode(AppMode.NAVIGATION)}
             className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${mode === AppMode.NAVIGATION ? 'bg-blue-500 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
           >

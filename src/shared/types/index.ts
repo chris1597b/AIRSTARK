@@ -17,6 +17,7 @@ export interface AnatomicalPart {
 
 export enum AppMode {
   EXPLORE = 'EXPLORE',
+  ANATOMY = 'ANATOMY',
   NAVIGATION = 'NAVIGATION',
   QUIZ = 'QUIZ',
   DRAW = 'DRAW',
