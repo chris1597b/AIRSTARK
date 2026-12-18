@@ -35052,7 +35052,7 @@ void main() {
       cv.height = 64;
       const x = cv.getContext("2d");
       x.font = `${big ? 500 : 400} 34px "IBM Plex Mono", monospace`;
-      x.fillStyle = big ? "#f2c46d" : "#9fb1bd";
+      x.fillStyle = big ? "#2dd4bf" : "#94a3b8";
       x.textBaseline = "middle";
       x.fillText(t2, 6, 32);
       const s = new Sprite(new SpriteMaterial({ map: new CanvasTexture(cv), transparent: true, depthWrite: false }));
@@ -35062,7 +35062,7 @@ void main() {
     };
     [0, 50, 100, 150].forEach((v) => txt(v + " cm", v / 100));
     txt("\u2248166 cm", 1.655, true);
-    const top = new LineSegments(new BufferGeometry().setFromPoints([new Vector3(-0.3, 1.655, 0), new Vector3(0, 1.655, 0)]), new LineDashedMaterial({ color: 15909997, dashSize: 0.012, gapSize: 0.01, transparent: true, opacity: 0.6 }));
+    const top = new LineSegments(new BufferGeometry().setFromPoints([new Vector3(-0.3, 1.655, 0), new Vector3(0, 1.655, 0)]), new LineDashedMaterial({ color: 3003583, dashSize: 0.012, gapSize: 0.01, transparent: true, opacity: 0.6 }));
     top.computeLineDistances();
     ruler.add(top);
     scene.add(ruler);
@@ -35116,8 +35116,8 @@ void main() {
     matCache.set(k, m);
     return m;
   }
-  var hlMat = new MeshPhysicalMaterial({ color: 15909997, emissive: 15900989, emissiveIntensity: 0.35, roughness: 0.35, clearcoat: 0.5 });
-  var ghostMat = new MeshBasicMaterial({ color: 15909997, transparent: true, opacity: 0.22, depthTest: false, depthWrite: false });
+  var hlMat = new MeshPhysicalMaterial({ color: 3003583, emissive: 1357990, emissiveIntensity: 0.35, roughness: 0.35, clearcoat: 0.5 });
+  var ghostMat = new MeshBasicMaterial({ color: 3003583, transparent: true, opacity: 0.22, depthTest: false, depthWrite: false });
   var ghost = new Mesh(new BufferGeometry(), ghostMat);
   ghost.renderOrder = 999;
   ghost.visible = false;
