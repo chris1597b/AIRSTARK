@@ -34852,6 +34852,7 @@ void main() {
       gRotating: "Girando",
       gZooming: "Zoom",
       gStopped: "Pausado",
+      gAiroman: "Modo Airoman",
       gErrorCdn: "No se pudo cargar MediaPipe desde el CDN. Revisa tu conexi\xF3n.",
       gErrorCam: "No se pudo abrir la c\xE1mara. Revisa los permisos del navegador.",
       front: "Anterior",
@@ -34926,6 +34927,7 @@ void main() {
       gRotating: "Rotating",
       gZooming: "Zoom",
       gStopped: "Paused",
+      gAiroman: "Airoman Mode",
       gErrorCdn: "Could not load MediaPipe from the CDN. Check your connection.",
       gErrorCam: "Could not open the camera. Check the browser permissions.",
       front: "Anterior",
@@ -35651,7 +35653,27 @@ void main() {
   viewMenu.querySelectorAll("button").forEach((b) => b.addEventListener("click", closeViewMenu));
   var gestureToggle = $("#gesturetoggle"), gestureMenu = $("#gesturemenu");
   var gPreview = $("#gpreview"), gVideo = $("#gvideo"), gCanvas = $("#gcanvas"), gStatus = $("#gstatus");
+  var airomanBtn = $("#airomanbtn"), airomanBg = $("#airomanbg");
+  var airomanActive = false;
   var gesture = null;
+  function setAiromanMode(on) {
+    airomanActive = !!on;
+    document.body.classList.toggle("airoman-active", airomanActive);
+    if (airomanBtn) airomanBtn.setAttribute("aria-pressed", String(airomanActive));
+    if (airomanBg) {
+      if (airomanActive && gVideo && gVideo.srcObject) {
+        if (airomanBg.srcObject !== gVideo.srcObject) airomanBg.srcObject = gVideo.srcObject;
+        airomanBg.play().catch(() => {});
+      } else if (!airomanActive) {
+        airomanBg.srcObject = null;
+      }
+    }
+  }
+  if (airomanBtn) {
+    airomanBtn.addEventListener("click", () => {
+      setAiromanMode(!airomanActive);
+    });
+  }
   function setGestureStatus(mode) {
     if (!gPreview) return;
     gPreview.dataset.mode = mode;
@@ -35685,6 +35707,7 @@ void main() {
     }
     if (G.stream) G.stream.getTracks().forEach((tr) => tr.stop());
     if (gVideo) gVideo.srcObject = null;
+    if (airomanActive) setAiromanMode(false);
     cancelAnimationFrame(G.rafId);
     gesture = null;
   }
@@ -35851,6 +35874,10 @@ void main() {
         }
         const stream = gVideo.srcObject;
         if (stream && stream.getTracks) G.stream = stream;
+        if (airomanActive && airomanBg && stream) {
+          airomanBg.srcObject = stream;
+          airomanBg.play().catch(() => {});
+        }
         setGestureStatus("IDLE");
       } catch (e) {
         if (G.startTimer) clearTimeout(G.startTimer);
