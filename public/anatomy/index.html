@@ -86,18 +86,27 @@ button{font:inherit;color:inherit}
 .viewmenu{position:absolute;top:calc(100% + 8px);right:0;z-index:7;display:flex;flex-direction:column;gap:2px;min-width:172px;padding:6px;background:rgba(17,24,39,.96);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 18px 40px rgba(0,0,0,.6)}
 .viewmenu[hidden]{display:none}
 .viewmenu .viewsep{height:1px;background:var(--line);margin:4px 2px}
-.gesturemenu{width:240px;min-width:0;padding:10px;gap:8px}
-.gpreview{position:relative;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#060b14;border:1px solid var(--line);transition:border-color .15s}
+.gpanel{box-sizing:border-box;flex:none;display:flex;flex-direction:column;align-items:center;gap:.375rem;padding:.5rem .75rem .75rem;margin:.5rem auto .75rem;width:calc(100% - 1.5rem);max-width:15rem;border:1px solid var(--line);border-radius:.875rem;background:rgba(6,11,20,.55);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#374151 transparent;max-height:min(55%, 22rem)}
+.gpanel[hidden]{display:none}
+.gpanel::-webkit-scrollbar{width:.375rem}
+.gpanel::-webkit-scrollbar-track{background:transparent}
+.gpanel::-webkit-scrollbar-thumb{background:#374151;border-radius:.25rem}
+.gpanel::-webkit-scrollbar-thumb:hover{background:#4b5563}
+@media (min-width: 901px){
+  .gpanel{position:fixed;right:1rem;width:15rem;margin:0;z-index:5}
+}
+.gpanel .gpreview{width:min(100%, 11rem);max-width:11rem;margin:0}
+.gpreview{position:relative;width:100%;aspect-ratio:4/3;border-radius:.625rem;overflow:hidden;background:#060b14;border:1px solid var(--line);transition:border-color .15s}
 .gpreview video,.gpreview canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .gpreview canvas{pointer-events:none}
 .gpreview[data-mode="ROTATING"]{border-color:var(--acc-bright)}
 .gpreview[data-mode="ZOOMING"]{border-color:#60a5fa}
 .gpreview[data-mode="LOCKED"],.gpreview[data-mode="ERROR"]{border-color:#ef4444}
-.gstatus{font-size:12px;font-weight:600;color:var(--tx2);text-align:center}
+.gstatus{font-size:.8125rem;font-weight:600;color:var(--tx2);text-align:center}
 .gstatus.err{color:#fca5a5;font-weight:500;text-align:left}
-.glegend{list-style:none;margin:0;padding:0;display:grid;gap:5px}
-.glegend li{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut)}
-.glegend i{width:7px;height:7px;border-radius:50%;flex:none}
+.glegend{list-style:none;margin:0;padding:0;display:grid;gap:.3125rem}
+.glegend li{display:flex;align-items:center;gap:.375rem;font-size:.75rem;color:var(--mut)}
+.glegend i{width:.5rem;height:.5rem;border-radius:50%;flex:none}
 .chipbtn{background:transparent;border:1px solid transparent;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;color:var(--mut);cursor:pointer;transition:border-color .15s,background .15s,color .15s,box-shadow .15s;white-space:nowrap}
 .viewmenu .chipbtn{text-align:left;border-radius:10px;padding:8px 12px;font-size:12.5px}
 .chipbtn:hover{color:var(--tx);background:rgba(255,255,255,.07)}
@@ -107,6 +116,8 @@ button{font:inherit;color:inherit}
 .panel{position:fixed;top:88px;bottom:16px;width:330px;background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 25px 50px -12px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.04) inset;display:flex;flex-direction:column;z-index:4;overflow:hidden}
 #left{left:16px}
 #right{right:16px;width:360px}
+#right.gopen{max-height:calc(100vh - 6.5rem)}
+#right .pbody{margin:.5rem .75rem 0}
 #right::before{content:"";display:block;height:3px;flex:none;background:linear-gradient(90deg,var(--acc),var(--acc-cyan),transparent)}
 .phead{padding:14px 16px 12px;border-bottom:1px solid rgba(19,78,74,.65);background:linear-gradient(90deg,rgba(19,78,74,.38),transparent);display:flex;flex-direction:column;gap:10px}
 .eyebrow{font:700 10px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--acc-bright)}
@@ -183,7 +194,7 @@ dl.facts dd{margin:0;font-size:13px;color:var(--tx)}
 .btn.primary:hover{background:linear-gradient(135deg,#14b8a6,#0d9488)}
 .empty h2{font:700 22px/1.2 var(--sans)!important}
 #right.empty:not(.open){top:88px;bottom:auto}
-#right.empty:not(.open) .pbody{flex:none;overflow:visible}
+#right.empty:not(.open):not(.gopen) .pbody{flex:none;overflow:visible}
 details.howto-box summary{display:flex;align-items:center;gap:8px;width:100%;cursor:pointer;list-style:none;color:var(--acc-bright);padding:2px 0}
 details.howto-box summary::-webkit-details-marker{display:none}
 details.howto-box summary .eyebrow{color:inherit;margin:0}
@@ -244,6 +255,11 @@ details.about a{color:var(--acc-bright)}
   .viewmenu .chipbtn{padding:8px 12px;font-size:12.5px}
   .panel{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 56px);left:10px!important;right:10px!important;width:auto!important;max-height:44vh;border-radius:16px}
   .panel:not(.show){display:none}
+  #right.gopen{height:44vh}
+  #right .pbody{flex:1 1 0;min-height:0}
+  #right .pbody{margin:.375rem .5rem 0}
+  #right .gpanel{max-height:64%;margin:.375rem auto .5rem;width:calc(100% - 1rem);padding:.5rem .625rem .625rem}
+  #right .gpanel .gpreview{width:min(100%, 9rem);max-width:9rem}
   #right.empty:not(.open){top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 56px)}
   .tabs{display:flex;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:6;background:rgba(31,41,55,.95);border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 10px 30px rgba(0,0,0,.6)}
   .tabs button{background:none;border:0;border-radius:999px;padding:7px 16px;font-size:13px;font-weight:600;color:var(--mut);cursor:pointer}
@@ -272,18 +288,6 @@ details.about a{color:var(--acc-bright)}
     <button class="viewtoggle" id="gesturetoggle" type="button" aria-expanded="false" aria-controls="gesturemenu" aria-label="Gestos" data-i18n-attr="aria-label:gestures;title:gestures">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
     </button>
-    <div class="viewmenu gesturemenu" id="gesturemenu" role="group" hidden>
-      <div class="gpreview" id="gpreview" data-mode="IDLE">
-        <video id="gvideo" playsinline muted></video>
-        <canvas id="gcanvas"></canvas>
-      </div>
-      <div class="gstatus" id="gstatus" data-i18n="gStatus">Mano abierta: girar · Índice: zoom · Puño: parar</div>
-      <ul class="glegend">
-        <li><i style="background:#2dd4bf"></i><span data-i18n="gRotate">Mano abierta: girar</span></li>
-        <li><i style="background:#60a5fa"></i><span data-i18n="gZoom">Índice: acercar o alejar</span></li>
-        <li><i style="background:#ef4444"></i><span data-i18n="gStop">Puño: parar</span></li>
-      </ul>
-    </div>
     <button class="viewtoggle" id="viewtoggle" type="button" aria-expanded="false" aria-controls="viewmenu" aria-label="Vistas" data-i18n-attr="aria-label:views;title:views">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
@@ -326,6 +330,18 @@ details.about a{color:var(--acc-bright)}
 
 <aside class="panel" id="right" aria-label="Ficha de la estructura" data-i18n-attr="aria-label:panelCard">
   <div class="pbody" style="padding:0"><div id="info"></div></div>
+  <div class="gpanel" id="gesturemenu" role="group" hidden>
+    <div class="gpreview" id="gpreview" data-mode="IDLE">
+      <video id="gvideo" playsinline muted></video>
+      <canvas id="gcanvas"></canvas>
+    </div>
+    <div class="gstatus" id="gstatus" data-i18n="gStatus">Mano abierta: girar · Índice: zoom · Puño: parar</div>
+    <ul class="glegend">
+      <li><i style="background:#2dd4bf"></i><span data-i18n="gRotate">Mano abierta: girar</span></li>
+      <li><i style="background:#60a5fa"></i><span data-i18n="gZoom">Índice: acercar o alejar</span></li>
+      <li><i style="background:#ef4444"></i><span data-i18n="gStop">Puño: parar</span></li>
+    </ul>
+  </div>
 </aside>
 
 <div class="tabs" role="group" aria-label="Paneles" data-i18n-attr="aria-label:tabs">

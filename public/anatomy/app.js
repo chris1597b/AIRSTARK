@@ -35467,8 +35467,10 @@ void main() {
       rp.classList.toggle("open", d.open);
       d.addEventListener("toggle", () => {
         rp.classList.toggle("open", d.open);
+        layoutGestureMenu();
         fitView();
       });
+      layoutGestureMenu();
       return;
     }
     $("#right").classList.remove("empty", "open");
@@ -35486,6 +35488,7 @@ void main() {
       focusMode = e.target.checked;
       applyOpacity();
     });
+    layoutGestureMenu();
   }
   function select(id, hitPoint, fly2) {
     const P = PARTS[id];
@@ -35824,10 +35827,29 @@ void main() {
     };
     G.rafId = requestAnimationFrame(loop);
   }
+  function layoutGestureMenu() {
+    const rp = $("#right");
+    if (!rp || !gestureMenu) return;
+    rp.style.maxHeight = "";
+    gestureMenu.style.top = "";
+    if (innerWidth <= 900) {
+      if (gestureMenu.parentElement !== rp) rp.appendChild(gestureMenu);
+      return;
+    }
+    if (gestureMenu.parentElement !== document.body) document.body.insertBefore(gestureMenu, rp.nextSibling);
+    if (gestureMenu.hidden) return;
+    const h = gestureMenu.offsetHeight;
+    const rr = rp.getBoundingClientRect();
+    rp.style.maxHeight = Math.max(140, Math.round(innerHeight - 16 - rr.top - h - 12)) + "px";
+    gestureMenu.style.top = Math.round(rp.getBoundingClientRect().bottom + 8) + "px";
+  }
   function closeGestureMenu() {
     if (!gestureMenu || gestureMenu.hidden) return;
     gestureMenu.hidden = true;
+    const rp = $("#right");
+    if (rp) rp.classList.remove("gopen");
     gestureToggle.setAttribute("aria-expanded", "false");
+    layoutGestureMenu();
     stopGestures();
   }
   if (gestureToggle) {
@@ -35836,15 +35858,19 @@ void main() {
       closeViewMenu();
       const open = gestureMenu.hidden;
       gestureMenu.hidden = !open;
+      $("#right").classList.toggle("gopen", open);
+      layoutGestureMenu();
       gestureToggle.setAttribute("aria-expanded", String(open));
-      if (open) startGestures();
-      else stopGestures();
+      if (open) {
+        if (innerWidth <= 900) showTab("right");
+        startGestures();
+      } else stopGestures();
     });
   }
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".views")) {
       closeViewMenu();
-      closeGestureMenu();
+      if (!e.target.closest("#gesturemenu")) closeGestureMenu();
     }
   });
   document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
@@ -35952,6 +35978,7 @@ void main() {
   });
   function showTab(t2) {
     if (innerWidth > 900) return;
+    if (t2 !== "right") closeGestureMenu();
     ["left", "right"].forEach((k) => $("#" + k).classList.toggle("show", k === t2));
     document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === t2)));
     fitView();
@@ -35987,6 +36014,7 @@ void main() {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     layout();
+    layoutGestureMenu();
     fitView();
   });
   var v3 = new Vector3();
