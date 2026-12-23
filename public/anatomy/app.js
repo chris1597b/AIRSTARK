@@ -35613,6 +35613,7 @@ void main() {
     const G = gesture;
     G.cancelled = true;
     if (G.waitTimer) clearTimeout(G.waitTimer);
+    if (G.startTimer) clearTimeout(G.startTimer);
     if (G.camera) {
       try {
         G.camera.stop();
@@ -35643,6 +35644,7 @@ void main() {
       hands: null,
       stream: null,
       waitTimer: null,
+      startTimer: null,
       rafId: 0,
       mode: "IDLE",
       startedAt: Date.now(),
@@ -35715,7 +35717,8 @@ void main() {
           setMode("ZOOMING");
           const dPinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
           // Igual que en Explorar: pulgar separado del índice acerca; pinza (pulgar junto al índice) aleja.
-          G.zoomTarget = Math.max(0.5, Math.min(7, 7 - Math.max(0, dPinch - 0.05) * 16));
+          // El mínimo (0.12) permite entrar dentro del cuerpo y ver órganos internos.
+          G.zoomTarget = Math.max(0.12, Math.min(7, 7 - Math.max(0, dPinch - 0.05) * 22));
           G.velocity.theta = 0;
           G.velocity.phi = 0;
         } else if (extendedCount >= 3) {
@@ -35762,13 +35765,38 @@ void main() {
           width: 320,
           height: 240
         });
+        G.startTimer = setTimeout(() => {
+          if (G.cancelled || gesture !== G) return;
+          if (gVideo.videoWidth > 0) return;
+          if (G.camera) {
+            try {
+              G.camera.stop();
+            } catch {
+            }
+          }
+          gestureError("gErrorCam");
+          G.cancelled = true;
+          if (G.waitTimer) clearTimeout(G.waitTimer);
+          cancelAnimationFrame(G.rafId);
+          if (gesture === G) gesture = null;
+        }, 10000);
         await G.camera.start();
-        if (!G.cancelled) {
-          const stream = gVideo.srcObject;
-          if (stream && stream.getTracks) G.stream = stream;
-          setGestureStatus("IDLE");
+        clearTimeout(G.startTimer);
+        if (G.cancelled) {
+          try {
+            G.camera.stop();
+          } catch {
+          }
+          const oldStream = gVideo.srcObject;
+          if (oldStream && oldStream.getTracks) oldStream.getTracks().forEach((tr) => tr.stop());
+          gVideo.srcObject = null;
+          return;
         }
+        const stream = gVideo.srcObject;
+        if (stream && stream.getTracks) G.stream = stream;
+        setGestureStatus("IDLE");
       } catch (e) {
+        if (G.startTimer) clearTimeout(G.startTimer);
         console.error("Gestos: fallo al iniciar la c\xE1mara", e);
         if (!G.cancelled) gestureError("gErrorCam");
       }
