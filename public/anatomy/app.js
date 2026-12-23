@@ -35414,8 +35414,9 @@ void main() {
   function renderInfo() {
     const box = $("#info");
     if (!selected) {
-      box.innerHTML = `<div class="empty" style="display:flex;flex-direction:column;gap:14px">
-      <div class="eyebrow">${t("howTo")}</div>
+      box.innerHTML = `<details class="howto-box">
+      <summary><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span class="eyebrow">${t("howTo")}</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="howto-body">
       <h2>${t("selectAny")}</h2>
       <ul class="howto">
         <li><span>\u2460</span><span>${t("how1")}</span></li>
@@ -35427,9 +35428,18 @@ void main() {
       <div class="syslist">${DATA2.systems.map((s2) => `<div><span class="sw" style="background:${s2.c}"></span><span><b>${esc(s2.n)}.</b> ${esc(s2.d)}</span></div>`).join("")}</div>
       <details class="about"><summary>${t("aboutTitle")}</summary>
         ${t("about")}
-      </details></div>`;
+      </details></div></details>`;
+      const d = box.querySelector("details.howto-box");
+      const rp = $("#right");
+      rp.classList.add("empty");
+      rp.classList.toggle("open", d.open);
+      d.addEventListener("toggle", () => {
+        rp.classList.toggle("open", d.open);
+        fitView();
+      });
       return;
     }
+    $("#right").classList.remove("empty", "open");
     const P = PARTS[selected], c = CONC[P.p.c], s = SYS[c.s];
     box.innerHTML = `<div class="tags"><span class="tag"><span class="sw" style="background:${s.c}"></span>${esc(s.n)}</span>${P.p.sd ? `<span class="tag">${SIDE[P.p.sd]}</span>` : ""}</div>
     <h2>${esc(c.n)}</h2>

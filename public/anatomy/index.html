@@ -160,6 +160,15 @@ dl.facts dd{margin:0;font-size:13px;color:var(--tx)}
 .btn.primary{background:linear-gradient(135deg,#0d9488,#0f766e);color:var(--acc-ink);border-color:rgba(45,212,191,.45);box-shadow:0 0 18px rgba(20,184,166,.28)}
 .btn.primary:hover{background:linear-gradient(135deg,#14b8a6,#0d9488)}
 .empty h2{font:700 22px/1.2 var(--sans)!important}
+#right.empty:not(.open){top:88px;bottom:auto}
+#right.empty:not(.open) .pbody{flex:none;overflow:visible}
+details.howto-box summary{display:flex;align-items:center;gap:8px;width:100%;cursor:pointer;list-style:none;color:var(--acc-bright);padding:2px 0}
+details.howto-box summary::-webkit-details-marker{display:none}
+details.howto-box summary .eyebrow{color:inherit;margin:0}
+details.howto-box summary svg{flex:none;opacity:.9}
+details.howto-box summary .chev{margin-left:auto;opacity:.8;transition:transform .2s}
+details.howto-box[open] summary .chev{transform:rotate(180deg)}
+details.howto-box .howto-body{display:flex;flex-direction:column;gap:14px;margin-top:14px}
 .howto{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .howto li{display:grid;grid-template-columns:20px 1fr;gap:8px;color:var(--tx2);font-size:12.5px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px}
 .howto li>span:first-child{color:var(--acc-bright);font-weight:700}
@@ -214,6 +223,7 @@ details.about a{color:var(--acc-bright)}
   .views .chipbtn{padding:5px 10px;font-size:11.5px}
   .panel{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 56px);left:10px!important;right:10px!important;width:auto!important;max-height:44vh;border-radius:16px}
   .panel:not(.show){display:none}
+  #right.empty:not(.open){bottom:calc(env(safe-area-inset-bottom,0px) + 56px)}
   .tabs{display:flex;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:6;background:rgba(31,41,55,.95);border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 10px 30px rgba(0,0,0,.6)}
   .tabs button{background:none;border:0;border-radius:999px;padding:7px 16px;font-size:13px;font-weight:600;color:var(--mut);cursor:pointer}
   .tabs button[aria-pressed="true"]{background:var(--acc);color:var(--acc-ink);box-shadow:0 2px 10px rgba(20,184,166,.4)}
