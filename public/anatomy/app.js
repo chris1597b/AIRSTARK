@@ -34908,6 +34908,7 @@ void main() {
       showAll: "Ver todo",
       hide: "Ocultar",
       dimRest: "Atenuar el resto del cuerpo",
+      dim: "Atenuar",
       source: (id, en) => `Fuente: BodyParts3D \xB7 ${id}<br>T\xE9rmino original: ${en}`
     },
     en: {
@@ -34981,6 +34982,7 @@ void main() {
       showAll: "Show all",
       hide: "Hide",
       dimRest: "Dim the rest of the body",
+      dim: "Dim",
       source: (id, en) => `Source: BodyParts3D \xB7 ${id}<br>Original term: ${en}`
     }
   };
@@ -35478,16 +35480,11 @@ void main() {
     box.innerHTML = `<div class="tags"><span class="tag"><span class="sw" style="background:${s.c}"></span>${esc(s.n)}</span>${P.p.sd ? `<span class="tag">${SIDE[P.p.sd]}</span>` : ""}</div>
     <h2>${esc(c.n)}</h2>
     <div class="grpname">${esc(c.g)}</div>
-    <div class="actions"><button class="btn primary" data-act="focus">${t("focus")}</button><button class="btn" data-act="iso">${isolated ? t("showAll") : t("isolate")}</button><button class="btn" data-act="hide">${t("hide")}</button></div>
+    <div class="actions"><button class="btn primary" data-act="focus">${t("focus")}</button><button class="btn" data-act="iso">${isolated ? t("showAll") : t("isolate")}</button><button class="btn" data-act="hide">${t("hide")}</button><button class="btn" data-act="dim" aria-pressed="${focusMode}" title="${t("dimRest")}">${t("dim")}</button></div>
     <p class="desc">${esc(c.d)}</p>
     ${c.f.length ? `<dl class="facts">${c.f.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
-    <label style="display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--mut);cursor:pointer"><input type="checkbox" id="focusmode" ${focusMode ? "checked" : ""} style="accent-color:var(--acc)"> ${t("dimRest")}</label>
     <div class="src">${t("source", esc(selected), esc(P.p.en))}</div>`;
-    box.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => ({ focus: focusSel, iso: toggleIsolate, hide: hideSel })[b.dataset.act]()));
-    box.querySelector("#focusmode").addEventListener("change", (e) => {
-      focusMode = e.target.checked;
-      applyOpacity();
-    });
+    box.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => ({ focus: focusSel, iso: toggleIsolate, hide: hideSel, dim: toggleDim })[b.dataset.act]()));
     layoutGestureMenu();
   }
   function select(id, hitPoint, fly2) {
@@ -35571,6 +35568,12 @@ void main() {
   }
   function exitIsolate() {
     isolated = null;
+  }
+  function toggleDim() {
+    focusMode = !focusMode;
+    applyOpacity();
+    const b = document.querySelector('.actions [data-act="dim"]');
+    if (b) b.setAttribute("aria-pressed", String(focusMode));
   }
   var fly = null;
   function flyTo(pos, target, ms = 750) {
