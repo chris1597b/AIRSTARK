@@ -35130,9 +35130,7 @@ void main() {
       );
     };
   }
-  function materialFor(sysk, col) {
-    const k = sysk + "|" + col;
-    if (matCache.has(k)) return matCache.get(k);
+  function makeMat(sysk, col) {
     const rough = { esq: 0.62, teg: 0.55, mus: 0.48, car: 0.38, dig: 0.42, ner: 0.55, res: 0.5 }[sysk] ?? 0.45;
     const m = new MeshPhysicalMaterial({
       color: new Color(col),
@@ -35147,11 +35145,17 @@ void main() {
     });
     m.userData.sys = sysk;
     glassify(m);
+    return m;
+  }
+  function materialFor(sysk, col) {
+    const k = sysk + "|" + col;
+    if (matCache.has(k)) return matCache.get(k);
+    const m = makeMat(sysk, col);
     matCache.set(k, m);
     return m;
   }
-  var hlMat = new MeshPhysicalMaterial({ color: 3003583, emissive: 1357990, emissiveIntensity: 0.35, roughness: 0.35, clearcoat: 0.5 });
-  var ghostMat = new MeshBasicMaterial({ color: 3003583, transparent: true, opacity: 0.22, depthTest: false, depthWrite: false });
+  var selMat = null;
+  var ghostMat = new MeshBasicMaterial({ color: 16777215, transparent: true, opacity: 0.1, depthTest: false, depthWrite: false });
   var ghost = new Mesh(new BufferGeometry(), ghostMat);
   ghost.renderOrder = 999;
   ghost.visible = false;
@@ -35167,6 +35171,17 @@ void main() {
       }
       m.depthWrite = !tr;
       m.userData.glass.value = tr ? 1 : 0;
+    }
+    if (selMat && selected) {
+      const op = sysState[CONC[PARTS[selected].p.c].s].op;
+      selMat.opacity = op;
+      const tr = op < 0.999;
+      if (selMat.transparent !== tr) {
+        selMat.transparent = tr;
+        selMat.needsUpdate = true;
+      }
+      selMat.depthWrite = !tr;
+      selMat.userData.glass.value = tr ? 1 : 0;
     }
   }
   function isVisible(id) {
@@ -35501,7 +35516,9 @@ void main() {
       hiddenGroups.delete(c.s + "|" + c.gk);
       applyVisibility();
     }
-    P.mesh.material = hlMat;
+    if (selMat) selMat.dispose();
+    selMat = makeMat(c.s, P.p.col);
+    P.mesh.material = selMat;
     ghost.geometry = P.mesh.geometry;
     P.mesh.add(ghost);
     ghost.visible = true;
@@ -35526,6 +35543,8 @@ void main() {
     if (!selected) return;
     const P = PARTS[selected];
     if (P.mesh) P.mesh.material = materialFor(CONC[P.p.c].s, P.p.col);
+    if (selMat) selMat.dispose();
+    selMat = null;
     ghost.removeFromParent();
     ghost.visible = false;
     focusMode = false;
@@ -35918,7 +35937,7 @@ void main() {
       if (m && m.visible) objs.push(m);
     }
     const hits = ray.intersectObjects(objs, false);
-    const ok = (h, min) => h.object.material === hlMat || h.object.material.opacity >= min;
+    const ok = (h, min) => h.object.material === selMat || h.object.material.opacity >= min;
     return hits.find((h) => ok(h, 0.6)) || hits.find((h) => ok(h, 0.15)) || null;
   }
   var down = null;
@@ -35935,6 +35954,9 @@ void main() {
     const h = pick(e.clientX, e.clientY);
     if (h) {
       select(h.object.userData.id, h.point, false);
+      focusMode = true;
+      applyOpacity();
+      renderInfo();
       if (innerWidth <= 900) showTab("right");
     } else deselect();
   });
@@ -36033,8 +36055,7 @@ void main() {
       if (k >= 1) fly = null;
     }
     controls.update();
-    hlMat.emissiveIntensity = 0.28 + 0.14 * Math.sin(t2 * 3.2);
-    ghostMat.opacity = 0.16 + 0.08 * Math.sin(t2 * 3.2);
+    ghostMat.opacity = 0.06 + 0.03 * Math.sin(t2 * 3.2);
     renderer.render(scene, camera);
     const lab = $("#label"), line = $("#lline"), dot = $("#ldot");
     if (selected && anchorLocal && PARTS[selected].mesh.visible) {
