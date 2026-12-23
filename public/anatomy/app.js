@@ -35546,6 +35546,22 @@ void main() {
     const t2 = new Vector3(0, v === "top" ? 0.9 : 0.88, 0);
     flyTo(new Vector3(...VIEWS[v]), t2);
   }
+  var viewToggle = $("#viewtoggle"), viewMenu = $("#viewmenu");
+  function closeViewMenu() {
+    if (!viewMenu || viewMenu.hidden) return;
+    viewMenu.hidden = true;
+    viewToggle.setAttribute("aria-expanded", "false");
+  }
+  viewToggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = viewMenu.hidden;
+    viewMenu.hidden = !open;
+    viewToggle.setAttribute("aria-expanded", String(open));
+  });
+  viewMenu.querySelectorAll("button").forEach((b) => b.addEventListener("click", closeViewMenu));
+  document.addEventListener("click", (e) => {
+    if (!viewMenu.hidden && !e.target.closest(".views")) closeViewMenu();
+  });
   document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   camera.position.set(0.9, 1.15, 3.1);
   controls.target.set(0, 0.9, 0);
@@ -35640,7 +35656,10 @@ void main() {
   }
   addEventListener("keydown", (e) => {
     if (e.target.matches("input")) return;
-    if (e.key === "Escape") deselect();
+    if (e.key === "Escape") {
+      closeViewMenu();
+      deselect();
+    }
     else if (e.key === "f" || e.key === "F") focusSel();
     else if (e.key === "h" || e.key === "H") hideSel();
     else if (e.key === "i" || e.key === "I") toggleIsolate();
