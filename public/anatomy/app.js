@@ -35611,7 +35611,6 @@ void main() {
   }
   viewToggle.addEventListener("click", (e) => {
     e.stopPropagation();
-    closeGestureMenu();
     const open = viewMenu.hidden;
     viewMenu.hidden = !open;
     viewToggle.setAttribute("aria-expanded", String(open));
@@ -35890,10 +35889,7 @@ void main() {
     });
   }
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".views")) {
-      closeViewMenu();
-      if (!e.target.closest("#gesturemenu")) closeGestureMenu();
-    }
+    if (!e.target.closest(".views")) closeViewMenu();
   });
   document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   camera.position.set(0.9, 1.15, 3.1);
@@ -35994,7 +35990,6 @@ void main() {
     if (e.target.matches("input")) return;
     if (e.key === "Escape") {
       closeViewMenu();
-      closeGestureMenu();
       deselect();
     }
     else if (e.key === "f" || e.key === "F") focusSel();
