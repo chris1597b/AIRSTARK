@@ -35416,6 +35416,16 @@ void main() {
     const P = PARTS[id];
     if (!P) return;
     const c = CONC[P.p.c], gid = c.s + "|" + c.gk;
+    document.querySelectorAll(".sys.open").forEach((el) => {
+      if (el.dataset.sys !== c.s) {
+        el.classList.remove("open");
+        const sb = el.querySelector(".sysname");
+        if (sb) sb.setAttribute("aria-expanded", "false");
+      }
+    });
+    document.querySelectorAll(".grp.open").forEach((el) => {
+      if (el.dataset.gid !== gid) el.classList.remove("open");
+    });
     const sys = document.querySelector('.sys[data-sys="' + c.s + '"]');
     const grp = document.querySelector('.grp[data-gid="' + gid + '"]');
     if (sys) {
