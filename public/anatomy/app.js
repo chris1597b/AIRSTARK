@@ -35368,12 +35368,15 @@ void main() {
           exitIsolate();
           applyVisibility();
         });
-        ge.querySelector("button").addEventListener("click", () => {
+        ge._fill = () => {
           const pl = ge.querySelector(".plist");
           if (!pl.childElementCount) {
             groups[g].sort((a, b) => CONC[a.c].n.localeCompare(CONC[b.c].n, lang) || a.sd.localeCompare(b.sd)).forEach((p) => pl.appendChild(partButton(p)));
             refreshListStates();
           }
+        };
+        ge.querySelector("button").addEventListener("click", () => {
+          ge._fill();
           ge.classList.toggle("open");
         });
         gbox.appendChild(ge);
@@ -35408,6 +35411,25 @@ void main() {
       showTab("right");
     });
     return b;
+  }
+  function revealSelectedInList(id) {
+    const P = PARTS[id];
+    if (!P) return;
+    const c = CONC[P.p.c], gid = c.s + "|" + c.gk;
+    const sys = document.querySelector('.sys[data-sys="' + c.s + '"]');
+    const grp = document.querySelector('.grp[data-gid="' + gid + '"]');
+    if (sys) {
+      sys.classList.add("open");
+      const sb = sys.querySelector(".sysname");
+      if (sb) sb.setAttribute("aria-expanded", "true");
+    }
+    if (grp) {
+      if (grp._fill) grp._fill();
+      grp.classList.add("open");
+      refreshListStates();
+      const b = grp.querySelector('.pitem[data-id="' + id + '"]');
+      if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest" });
+    }
   }
   function refreshListStates() {
     document.querySelectorAll(".pitem").forEach((b) => {
@@ -35531,6 +35553,7 @@ void main() {
     $("#label .ls").textContent = [SYS[c.s].n, SIDE[P.p.sd]].filter(Boolean).join(" \xB7 ");
     renderInfo();
     refreshListStates();
+    revealSelectedInList(id);
     applyOpacity();
     if (fly2) {
       focusMode = true;
