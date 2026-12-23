@@ -3,6 +3,7 @@ import { AppMode, AnatomicalPart } from '../../../shared/types/index.ts';
 import { ANATOMY_DATA } from '../../../shared/types/index.ts';
 import { AuthenticatedUser } from '../../../features/quiz/types/evaluation.ts';
 import { ScreenRecorder } from '../../../features/recording/components/ScreenRecorder.tsx';
+import { ModuleSelector } from '../../../shared/ui/ModuleSelector.tsx';
 
 interface TopBarProps {
   mode: AppMode;
@@ -50,41 +51,16 @@ export const TopBar: React.FC<TopBarProps> = ({
         : 'top-0 left-0 w-full p-4 justify-end items-center'
         }`}
     >
-      <div className={`pointer-events-auto flex items-center gap-4 ${mode === AppMode.DRAW ? 'flex-row' : ''}`}>
+      <div className={`pointer-events-auto flex flex-wrap justify-end items-center gap-4 ${mode === AppMode.DRAW ? 'flex-row' : ''}`}>
         <ScreenRecorder />
 
-        <div className={`bg-gray-800 rounded-full p-1 flex shadow-lg border border-gray-700 transition-opacity ${mode === AppMode.DRAW ? 'hidden' : 'opacity-100'}`}>
-          <button
-            onClick={() => setMode(AppMode.EXPLORE)}
-            className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${mode === AppMode.EXPLORE ? 'bg-teal-600 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
-          >
-            Explorar
-          </button>
-          <button
-            onClick={() => setMode(AppMode.ANATOMY)}
-            className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${mode === AppMode.ANATOMY ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
-          >
-            Anatomía
-          </button>
-          <button
-            onClick={() => setMode(AppMode.NAVIGATION)}
-            className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${mode === AppMode.NAVIGATION ? 'bg-blue-500 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
-          >
-            Navegación
-          </button>
-          <button
-            onClick={() => setMode(AppMode.QUIZ)}
-            className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${mode === AppMode.QUIZ ? 'bg-red-600 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
-          >
-            Casos
-          </button>
-          <button
-            onClick={() => setMode(AppMode.EVALUATION)}
-            className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${mode === AppMode.EVALUATION ? 'bg-indigo-600 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
-          >
-            Evaluación
-          </button>
-        </div>
+        {mode !== AppMode.ANATOMY && (
+          <ModuleSelector
+            mode={mode}
+            setMode={setMode}
+            className={`transition-opacity ${mode === AppMode.DRAW ? 'hidden' : 'opacity-100'}`}
+          />
+        )}
 
         {mode === AppMode.NAVIGATION && (
           <button

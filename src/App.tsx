@@ -388,7 +388,7 @@ const App: React.FC = () => {
 
       {mode === AppMode.EVALUATION && <Evaluation onExit={() => setMode(AppMode.EXPLORE)} />}
 
-      {mode === AppMode.ANATOMY && <AnatomyModule onClose={() => setMode(AppMode.EXPLORE)} />}
+      {mode === AppMode.ANATOMY && <AnatomyModule mode={mode} setMode={setMode} />}
 
     </div>
   );
