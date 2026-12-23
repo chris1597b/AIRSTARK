@@ -34843,6 +34843,17 @@ void main() {
       brand: "Anatom\xEDa <em>en capas</em>",
       langLabel: "Idioma",
       views: "Vistas",
+      gestures: "Gestos",
+      gStatus: "Mano abierta: girar \xB7 \xCDndice: zoom \xB7 Pu\xF1o: parar",
+      gRotate: "Mano abierta: girar",
+      gZoom: "\xCDndice: acercar o alejar",
+      gStop: "Pu\xF1o: parar",
+      gWaiting: "Esperando mano\u2026",
+      gRotating: "Girando",
+      gZooming: "Zoom",
+      gStopped: "Pausado",
+      gErrorCdn: "No se pudo cargar MediaPipe desde el CDN. Revisa tu conexi\xF3n.",
+      gErrorCam: "No se pudo abrir la c\xE1mara. Revisa los permisos del navegador.",
       front: "Anterior",
       back: "Posterior",
       right: "Lateral dcho.",
@@ -34905,6 +34916,17 @@ void main() {
       brand: "Layered <em>anatomy</em>",
       langLabel: "Language",
       views: "Views",
+      gestures: "Gestures",
+      gStatus: "Open hand: rotate \xB7 Index: zoom \xB7 Fist: stop",
+      gRotate: "Open hand: rotate",
+      gZoom: "Index: zoom in or out",
+      gStop: "Fist: stop",
+      gWaiting: "Waiting for hand\u2026",
+      gRotating: "Rotating",
+      gZooming: "Zoom",
+      gStopped: "Paused",
+      gErrorCdn: "Could not load MediaPipe from the CDN. Check your connection.",
+      gErrorCam: "Could not open the camera. Check the browser permissions.",
       front: "Anterior",
       back: "Posterior",
       right: "Right lateral",
@@ -35038,6 +35060,16 @@ void main() {
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 2e-3;
     scene.add(ring);
+    const guide = new Group();
+    guide.position.y = 1.5e-3;
+    const gw = 0.8, gd = 0.6, gstep = 0.2;
+    const gpts = [];
+    for (let gx = -gw; gx <= gw + 1e-6; gx += gstep) gpts.push(new Vector3(gx, 0, -gd), new Vector3(gx, 0, gd));
+    for (let gz = -gd; gz <= gd + 1e-6; gz += gstep) gpts.push(new Vector3(-gw, 0, gz), new Vector3(gw, 0, gz));
+    guide.add(new LineSegments(new BufferGeometry().setFromPoints(gpts), new LineBasicMaterial({ color: 3003583, transparent: true, opacity: 0.12, depthWrite: false })));
+    const apts = [new Vector3(-gw, 0, 0), new Vector3(gw, 0, 0), new Vector3(0, 0, -gd), new Vector3(0, 0, gd)];
+    guide.add(new LineSegments(new BufferGeometry().setFromPoints(apts), new LineBasicMaterial({ color: 3003583, transparent: true, opacity: 0.38, depthWrite: false })));
+    scene.add(guide);
     const ruler = new Group();
     ruler.position.set(0.42, 0, -0.12);
     const pts = [new Vector3(0, 0, 0), new Vector3(0, 1.7, 0)];
@@ -35554,13 +35586,238 @@ void main() {
   }
   viewToggle.addEventListener("click", (e) => {
     e.stopPropagation();
+    closeGestureMenu();
     const open = viewMenu.hidden;
     viewMenu.hidden = !open;
     viewToggle.setAttribute("aria-expanded", String(open));
   });
   viewMenu.querySelectorAll("button").forEach((b) => b.addEventListener("click", closeViewMenu));
+  var gestureToggle = $("#gesturetoggle"), gestureMenu = $("#gesturemenu");
+  var gPreview = $("#gpreview"), gVideo = $("#gvideo"), gCanvas = $("#gcanvas"), gStatus = $("#gstatus");
+  var gesture = null;
+  function setGestureStatus(mode) {
+    if (!gPreview) return;
+    gPreview.dataset.mode = mode;
+    gStatus.classList.remove("err");
+    const k = mode === "ROTATING" ? "gRotating" : mode === "ZOOMING" ? "gZooming" : mode === "LOCKED" ? "gStopped" : "gWaiting";
+    gStatus.textContent = t(k);
+  }
+  function gestureError(key) {
+    if (!gPreview) return;
+    gPreview.dataset.mode = "ERROR";
+    gStatus.classList.add("err");
+    gStatus.textContent = t(key);
+  }
+  function stopGestures() {
+    if (!gesture) return;
+    const G = gesture;
+    G.cancelled = true;
+    if (G.waitTimer) clearTimeout(G.waitTimer);
+    if (G.camera) {
+      try {
+        G.camera.stop();
+      } catch {
+      }
+    }
+    if (G.hands) {
+      try {
+        G.hands.close();
+      } catch {
+      }
+    }
+    if (G.stream) G.stream.getTracks().forEach((tr) => tr.stop());
+    if (gVideo) gVideo.srcObject = null;
+    cancelAnimationFrame(G.rafId);
+    gesture = null;
+  }
+  function startGestures() {
+    if (gesture) return;
+    if (!gVideo || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      gestureError("gErrorCam");
+      return;
+    }
+    setGestureStatus("IDLE");
+    const G = {
+      cancelled: false,
+      camera: null,
+      hands: null,
+      stream: null,
+      waitTimer: null,
+      rafId: 0,
+      mode: "IDLE",
+      startedAt: Date.now(),
+      velocity: { theta: 0, phi: 0 },
+      smooth: { theta: 0, phi: 0 },
+      zoomTarget: null
+    };
+    gesture = G;
+    const setMode = (m) => {
+      if (G.mode === m) return;
+      G.mode = m;
+      if (m === "IDLE" || m === "LOCKED") {
+        G.velocity.theta = 0;
+        G.velocity.phi = 0;
+        G.zoomTarget = null;
+      } else if (m === "ZOOMING") {
+        G.velocity.theta = 0;
+        G.velocity.phi = 0;
+        G.smooth.theta = 0;
+        G.smooth.phi = 0;
+      }
+      if (!G.cancelled) setGestureStatus(m);
+    };
+    const onResults = (results) => {
+      if (G.cancelled) return;
+      const video = gVideo;
+      const ctx = gCanvas.getContext("2d");
+      if (!ctx || !video) return;
+      if (gCanvas.width !== video.videoWidth || gCanvas.height !== video.videoHeight) {
+        gCanvas.width = video.videoWidth;
+        gCanvas.height = video.videoHeight;
+      }
+      ctx.save();
+      ctx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+      // Líneas de referencia (ejes discontinuos y cruz central), igual que en Explorar
+      ctx.strokeStyle = "rgba(0, 255, 255, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, gCanvas.height / 2);
+      ctx.lineTo(gCanvas.width, gCanvas.height / 2);
+      ctx.moveTo(gCanvas.width / 2, 0);
+      ctx.lineTo(gCanvas.width / 2, gCanvas.height);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "rgba(0, 255, 255, 0.9)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(gCanvas.width / 2 - 15, gCanvas.height / 2);
+      ctx.lineTo(gCanvas.width / 2 + 15, gCanvas.height / 2);
+      ctx.moveTo(gCanvas.width / 2, gCanvas.height / 2 - 15);
+      ctx.lineTo(gCanvas.width / 2, gCanvas.height / 2 + 15);
+      ctx.stroke();
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const lm = results.multiHandLandmarks[0];
+        if (typeof window.drawConnectors === "function" && typeof window.drawLandmarks === "function") {
+          window.drawConnectors(ctx, lm, window.HAND_CONNECTIONS, { color: "#ef4444", lineWidth: 2 });
+          window.drawLandmarks(ctx, lm, { color: "#ffffff", lineWidth: 1, radius: 2 });
+        }
+        const ext = (idx, pipIdx) => Math.hypot(lm[idx].x - lm[0].x, lm[idx].y - lm[0].y) > Math.hypot(lm[pipIdx].x - lm[0].x, lm[pipIdx].y - lm[0].y);
+        const thumbExt = ext(4, 2);
+        const indexExt = ext(8, 6);
+        const middleExt = ext(12, 10);
+        const ringExt = ext(16, 14);
+        const pinkyExt = ext(20, 18);
+        const extendedCount = [indexExt, middleExt, ringExt, pinkyExt].filter(Boolean).length;
+        if (extendedCount === 0 && !thumbExt) {
+          setMode("LOCKED");
+        } else if (indexExt && extendedCount === 1) {
+          setMode("ZOOMING");
+          const dPinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+          // Igual que en Explorar: pulgar separado del índice acerca; pinza (pulgar junto al índice) aleja.
+          G.zoomTarget = Math.max(0.5, Math.min(7, 7 - Math.max(0, dPinch - 0.05) * 16));
+          G.velocity.theta = 0;
+          G.velocity.phi = 0;
+        } else if (extendedCount >= 3) {
+          setMode("ROTATING");
+          let dx = 1 - lm[9].x - 0.5;
+          let dy = lm[9].y - 0.5;
+          if (Math.abs(dx) < 0.06) dx = 0;
+          if (Math.abs(dy) < 0.06) dy = 0;
+          G.velocity.theta = -dx * 0.18;
+          G.velocity.phi = -dy * 0.12;
+          G.zoomTarget = null;
+        } else {
+          setMode("IDLE");
+        }
+      } else {
+        setMode("IDLE");
+      }
+      ctx.restore();
+    };
+    const init = async () => {
+      if (G.cancelled) return;
+      if (!(window.Hands && window.Camera)) {
+        if (Date.now() - G.startedAt > 15000) {
+          gestureError("gErrorCdn");
+          return;
+        }
+        G.waitTimer = setTimeout(init, 500);
+        return;
+      }
+      try {
+        G.hands = new window.Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+        G.hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+        G.hands.onResults(onResults);
+        gVideo.muted = true;
+        gVideo.playsInline = true;
+        G.camera = new window.Camera(gVideo, {
+          onFrame: async () => {
+            try {
+              if (gVideo.videoWidth > 0) await G.hands.send({ image: gVideo });
+            } catch (e) {
+              console.warn("MediaPipe send error (ignorado):", e);
+            }
+          },
+          width: 320,
+          height: 240
+        });
+        await G.camera.start();
+        if (!G.cancelled) {
+          const stream = gVideo.srcObject;
+          if (stream && stream.getTracks) G.stream = stream;
+          setGestureStatus("IDLE");
+        }
+      } catch (e) {
+        console.error("Gestos: fallo al iniciar la c\xE1mara", e);
+        if (!G.cancelled) gestureError("gErrorCam");
+      }
+    };
+    init();
+    const loop = () => {
+      if (G.cancelled) return;
+      const LERP = G.mode === "ROTATING" ? 0.28 : 0.18;
+      G.smooth.theta += (G.velocity.theta - G.smooth.theta) * LERP;
+      G.smooth.phi += (G.velocity.phi - G.smooth.phi) * LERP;
+      if (G.mode === "ROTATING" || G.mode === "ZOOMING") {
+        if (fly) fly = null;
+        const off = camera.position.clone().sub(controls.target);
+        const sph = new Spherical().setFromVector3(off);
+        sph.theta += G.smooth.theta;
+        sph.phi = Math.max(0.12, Math.min(Math.PI - 0.12, sph.phi + G.smooth.phi));
+        if (G.zoomTarget != null) sph.radius += (G.zoomTarget - sph.radius) * 0.12;
+        sph.radius = Math.max(controls.minDistance, Math.min(controls.maxDistance, sph.radius));
+        camera.position.copy(controls.target).add(off.setFromSpherical(sph));
+      } else {
+        G.smooth.theta += (0 - G.smooth.theta) * 0.2;
+        G.smooth.phi += (0 - G.smooth.phi) * 0.2;
+      }
+      G.rafId = requestAnimationFrame(loop);
+    };
+    G.rafId = requestAnimationFrame(loop);
+  }
+  function closeGestureMenu() {
+    if (!gestureMenu || gestureMenu.hidden) return;
+    gestureMenu.hidden = true;
+    gestureToggle.setAttribute("aria-expanded", "false");
+    stopGestures();
+  }
+  if (gestureToggle) {
+    gestureToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeViewMenu();
+      const open = gestureMenu.hidden;
+      gestureMenu.hidden = !open;
+      gestureToggle.setAttribute("aria-expanded", String(open));
+      if (open) startGestures();
+      else stopGestures();
+    });
+  }
   document.addEventListener("click", (e) => {
-    if (!viewMenu.hidden && !e.target.closest(".views")) closeViewMenu();
+    if (!e.target.closest(".views")) {
+      closeViewMenu();
+      closeGestureMenu();
+    }
   });
   document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   camera.position.set(0.9, 1.15, 3.1);
@@ -35658,6 +35915,7 @@ void main() {
     if (e.target.matches("input")) return;
     if (e.key === "Escape") {
       closeViewMenu();
+      closeGestureMenu();
       deselect();
     }
     else if (e.key === "f" || e.key === "F") focusSel();
