@@ -38,6 +38,15 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  // Avisa al atlas si la pizarra está abierta para ocultar sus paneles.
+  const syncWhiteboard = (open: boolean) => {
+    iframeRef.current?.contentWindow?.postMessage({ type: 'airstark:whiteboard', open }, '*');
+  };
+
+  useEffect(() => {
+    syncWhiteboard(showWhiteboard);
+  }, [showWhiteboard]);
+
   return (
     <div className="fixed inset-0 z-[80] w-screen h-screen bg-[#060b14] overflow-hidden font-sans">
       <iframe
@@ -45,6 +54,7 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
         src="/anatomy/index.html"
         title="Anatomía en capas"
         className="w-full h-full border-0"
+        onLoad={() => syncWhiteboard(showWhiteboard)}
       />
 
       {!showWhiteboard && (

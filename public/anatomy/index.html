@@ -282,6 +282,11 @@ details.about a{color:var(--acc-bright)}
   #loader{bottom:70px;min-width:0;width:calc(100% - 52px)}
 }
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
+
+/* ---------- modo pizarra: ocultar título, lista de órganos y «cómo usarlo» */
+body.wb-open .brand,
+body.wb-open #left,
+body.wb-open #right{display:none!important}
 </style>
 </head>
 <body>
@@ -393,6 +398,12 @@ details.about a{color:var(--acc-bright)}
     btn.addEventListener('click', function () {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({ type: 'airstark:toggle-whiteboard' }, '*');
+      }
+    });
+    /* El módulo Anatomía avisa cuando la pizarra se abre o se cierra. */
+    window.addEventListener('message', function (ev) {
+      if (ev.data && ev.data.type === 'airstark:whiteboard') {
+        document.body.classList.toggle('wb-open', !!ev.data.open);
       }
     });
   })();
