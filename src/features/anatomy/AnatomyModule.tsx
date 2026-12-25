@@ -2,10 +2,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppMode } from '../../shared/types/index.ts';
 import { ModuleSelector } from '../../shared/ui/ModuleSelector.tsx';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary.tsx';
+import { downloadAnatomyPng } from './captureAnatomy.ts';
+import { formatRecordingTime, useAnatomyRecorder } from './hooks/useAnatomyRecorder.ts';
 
 const AnatomyWhiteboard = React.lazy(() =>
   import('./components/AnatomyWhiteboard.tsx').then((m) => ({ default: m.AnatomyWhiteboard }))
 );
+
+const ICON_BTN_BASE =
+  'grid place-items-center w-[38px] h-[38px] p-0 rounded-full border shadow-[0_10px_25px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-colors';
+const ICON_BTN_IDLE =
+  'bg-gray-800/90 text-white border-gray-700 hover:text-teal-200 hover:border-teal-500/50';
+const ICON_BTN_ACTIVE =
+  'bg-gray-800/95 text-teal-300 border-teal-500/50';
 
 interface AnatomyModuleProps {
   mode: AppMode;
@@ -20,16 +29,37 @@ interface AnatomyModuleProps {
  * `public/anatomy/` y se carga en un iframe a pantalla completa.
  *
  * Encima se muestra el selector único de módulos de AIRSTARK.
- * Incluye la pizarra de anotaciones (Excalidraw) sobre el visor 3D.
+ * Incluye la pizarra de anotaciones (Excalidraw), captura y grabación de pantalla.
  */
 export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) => {
   const [showWhiteboard, setShowWhiteboard] = useState(false);
   const [gestureOpen, setGestureOpen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [spin, setSpin] = useState(false);
+  const [isCapturing, setIsCapturing] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const {
+    mediaRecorderSupported,
+    isRecording,
+    recordingTime,
+    startRecording,
+    stopRecording,
+  } = useAnatomyRecorder();
 
   const closeWhiteboard = () => setShowWhiteboard(false);
+
+  // Captura de pantalla del módulo: guarda un PNG con atlas, pizarra y botones.
+  const takeScreenshot = async () => {
+    if (isCapturing) return;
+    setIsCapturing(true);
+    try {
+      await downloadAnatomyPng(iframeRef.current);
+    } catch (e) {
+      console.error('Error al tomar captura:', e);
+    } finally {
+      setIsCapturing(false);
+    }
+  };
 
   // Envía una orden al atlas (iframe): gestos, vistas y acciones de la barra.
   const postToAtlas = (msg: Record<string, unknown>) => {
@@ -70,8 +100,69 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
     syncWhiteboard(showWhiteboard);
   }, [showWhiteboard]);
 
+  const renderMediaControls = () => (
+    <>
+      {isRecording && (
+        <div className="flex items-center gap-1.5 h-[38px] px-3 rounded-full bg-gray-900/90 border border-red-500/50 backdrop-blur-xl shadow-[0_10px_25px_rgba(0,0,0,0.45)]">
+          <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+          <span className="text-xs font-mono font-bold text-white tabular-nums">
+            {formatRecordingTime(recordingTime)}
+          </span>
+        </div>
+      )}
+      {mediaRecorderSupported && (
+        <button
+          type="button"
+          onClick={isRecording ? stopRecording : startRecording}
+          title={isRecording ? 'Detener grabación' : 'Grabar pantalla'}
+          aria-label={isRecording ? 'Detener grabación' : 'Grabar pantalla'}
+          aria-pressed={isRecording}
+          className={`${ICON_BTN_BASE} ${
+            isRecording
+              ? 'bg-red-600 text-white border-red-400 shadow-[0_0_20px_rgba(220,38,38,0.45)] hover:bg-red-500'
+              : ICON_BTN_IDLE
+          }`}
+        >
+          {isRecording ? (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="7" y="7" width="10" height="10" rx="2" />
+            </svg>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" />
+              <circle cx="12" cy="12" r="3.5" fill="#ef4444" stroke="none" />
+            </svg>
+          )}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={takeScreenshot}
+        disabled={isCapturing}
+        title="Capturar pantalla"
+        aria-label="Capturar pantalla"
+        className={`${ICON_BTN_BASE} ${
+          isCapturing
+            ? 'bg-indigo-600 text-white border-indigo-400 animate-pulse'
+            : ICON_BTN_IDLE
+        }`}
+      >
+        {isCapturing ? (
+          <svg width="20" height="20" className="animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 4v1m6.364 1.636l-.707.707M20 12h-1M17.657 17.657l-.707.707M12 19v1M6.343 17.657l-.707.707M4 12H3M6.343 6.343l.707.707" />
+          </svg>
+        ) : (
+          <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        )}
+      </button>
+    </>
+  );
+
   return (
-    <div className="fixed inset-0 z-[80] w-screen h-screen bg-[#060b14] overflow-hidden font-sans">
+    <div className="anatomy-root fixed inset-0 z-[80] w-screen h-screen bg-[#060b14] overflow-hidden font-sans">
       <iframe
         ref={iframeRef}
         src="/anatomy/index.html"
@@ -83,6 +174,13 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
       {!showWhiteboard && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100vw-1rem)]">
           <ModuleSelector mode={mode} setMode={setMode} className="bg-gray-900/90 backdrop-blur-xl border-gray-700/80 shadow-[0_8px_30px_rgba(0,0,0,0.6)]" />
+        </div>
+      )}
+
+      {/* Botones Grabar pantalla y Capturar pantalla (mismo tamaño y estilo que los iconos del atlas). */}
+      {!showWhiteboard && (
+        <div className="absolute top-3 right-[154px] max-[1540px]:top-14 max-[900px]:top-[100px] z-50 flex items-center gap-2">
+          {renderMediaControls()}
         </div>
       )}
 
@@ -100,14 +198,15 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
             Cerrar pizarra
           </button>
 
-          {/* Barra de iconos del atlas: pizarra, gestos y vistas. */}
+          {/* Barra de iconos del atlas: grabar, capturar, pizarra, gestos y vistas. */}
           <div className="absolute top-3 right-4 z-50 flex items-center gap-2">
+            {renderMediaControls()}
             <button
               type="button"
               onClick={closeWhiteboard}
               title="Pizarra"
               aria-label="Cerrar pizarra"
-              className="grid place-items-center p-2 rounded-full border bg-gray-800/90 text-teal-300 border-teal-500/50 shadow-[0_10px_25px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-colors"
+              className={`${ICON_BTN_BASE} ${ICON_BTN_ACTIVE}`}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 1 1 3.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
             </button>
@@ -120,11 +219,7 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
               aria-pressed={gestureOpen}
               title="Gestos"
               aria-label="Gestos"
-              className={`grid place-items-center p-2 rounded-full border shadow-[0_10px_25px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-colors ${
-                gestureOpen
-                  ? 'bg-gray-800/98 text-teal-300 border-teal-500/50'
-                  : 'bg-gray-800/90 text-white border-gray-700 hover:text-teal-200 hover:border-teal-500/50'
-              }`}
+              className={`${ICON_BTN_BASE} ${gestureOpen ? ICON_BTN_ACTIVE : ICON_BTN_IDLE}`}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg>
             </button>
@@ -134,11 +229,7 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
               aria-expanded={viewMenuOpen}
               title="Vistas"
               aria-label="Vistas"
-              className={`grid place-items-center p-2 rounded-full border shadow-[0_10px_25px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-colors ${
-                viewMenuOpen
-                  ? 'bg-gray-800/98 text-teal-300 border-teal-500/50'
-                  : 'bg-gray-800/90 text-white border-gray-700 hover:text-teal-200 hover:border-teal-500/50'
-              }`}
+              className={`${ICON_BTN_BASE} ${viewMenuOpen ? ICON_BTN_ACTIVE : ICON_BTN_IDLE}`}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
             </button>
