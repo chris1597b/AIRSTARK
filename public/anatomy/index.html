@@ -285,8 +285,13 @@ details.about a{color:var(--acc-bright)}
 
 /* ---------- modo pizarra: ocultar título, lista de órganos y «cómo usarlo» */
 body.wb-open .brand,
+body.wb-open .views,
 body.wb-open #left,
-body.wb-open #right{display:none!important}
+body.wb-open #right:not(.gopen){display:none!important}
+body.wb-open #right.gopen{background:transparent!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.wb-open #right.gopen::before,
+body.wb-open #right.gopen .pbody{display:none!important}
+body.wb-open .gpanel{top:4.75rem!important}
 </style>
 </head>
 <body>
@@ -402,8 +407,28 @@ body.wb-open #right{display:none!important}
     });
     /* El módulo Anatomía avisa cuando la pizarra se abre o se cierra. */
     window.addEventListener('message', function (ev) {
-      if (ev.data && ev.data.type === 'airstark:whiteboard') {
-        document.body.classList.toggle('wb-open', !!ev.data.open);
+      var d = ev.data;
+      if (!d || !d.type) return;
+      if (d.type === 'airstark:whiteboard') {
+        document.body.classList.toggle('wb-open', !!d.open);
+        /* Al abrir la pizarra se cierra el menú de vistas del atlas. */
+        if (d.open) document.body.click();
+        return;
+      }
+      /* Los iconos de la barra de la pizarra pulsan los botones del atlas. */
+      if (d.type === 'airstark:gesture-toggle') {
+        var g = document.getElementById('gesturetoggle');
+        if (g) g.click();
+        return;
+      }
+      if (d.type === 'airstark:view') {
+        var b = document.querySelector('[data-view="' + d.view + '"]');
+        if (b) b.click();
+        return;
+      }
+      if (d.type === 'airstark:action') {
+        var a = document.getElementById(d.action);
+        if (a) a.click();
       }
     });
   })();
