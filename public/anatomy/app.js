@@ -35484,10 +35484,26 @@ void main() {
       return;
     }
     const words = q.split(/\s+/);
+    const rank = (p) => {
+      const name = norm(CONC[p.c].n);
+      const en = norm(p.en || "");
+      const idx = name.indexOf(words[0]);
+      if (name === q) return [0, 0, name.length];
+      if (name.startsWith(q)) return [1, 0, name.length];
+      if (name.includes(q)) return [2, name.indexOf(q), name.length];
+      if (words.every((w) => name.includes(w))) return [3, idx, name.length];
+      if (idx !== -1) return [4, idx, name.length];
+      if (en === q || en.startsWith(q)) return [5, 0, name.length];
+      if (en.includes(q)) return [6, en.indexOf(q), name.length];
+      return [7, 0, name.length];
+    };
     const hits = DATA2.parts.filter((p) => {
       const h = norm(CONC[p.c].n + " " + p.en + " " + CONC[p.c].g + " " + BASE_CONC[p.c].n);
       return words.every((w) => h.includes(w));
-    }).sort((a, b) => norm(CONC[a.c].n).indexOf(words[0]) - norm(CONC[b.c].n).indexOf(words[0]) || CONC[a.c].n.length - CONC[b.c].n.length).slice(0, 40);
+    }).sort((a, b) => {
+      const ra = rank(a), rb = rank(b);
+      return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2] || CONC[a.c].n.localeCompare(CONC[b.c].n, lang);
+    }).slice(0, 40);
     box.innerHTML = hits.length ? "" : `<div class="eyebrow" style="padding:10px 8px">${t("noResults")}</div>`;
     hits.forEach((p) => box.appendChild(partButton(p)));
     box.hidden = false;
