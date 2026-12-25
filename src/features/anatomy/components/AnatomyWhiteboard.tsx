@@ -3,11 +3,20 @@ import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css"; // ← CRÍTICO: sin esto los íconos y layout se rompen
 import type { ExcalidrawImperativeAPI, AppState } from "@excalidraw/excalidraw/types";
 
-interface ExcalidrawEditorProps {
-  onClose: () => void;
+/** Clave de localStorage compartida con la pizarra anterior: no se pierden los trazos guardados. */
+const STORAGE_KEY = "excalidraw_elements";
+
+interface AnatomyWhiteboardProps {
+  onClose?: () => void;
 }
 
-export const ExcalidrawEditor: React.FC<ExcalidrawEditorProps> = ({ onClose }) => {
+/**
+ * Pizarra de anotaciones del módulo Anatomía (Excalidraw).
+ *
+ * Se muestra encima del visor 3D con fondo transparente. Guarda los trazos
+ * en localStorage (misma clave `excalidraw_elements`).
+ */
+export const AnatomyWhiteboard: React.FC<AnatomyWhiteboardProps> = () => {
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
 
   const onExcalidrawAPI = useCallback((api: ExcalidrawImperativeAPI) => {
@@ -16,7 +25,7 @@ export const ExcalidrawEditor: React.FC<ExcalidrawEditorProps> = ({ onClose }) =
 
   const onChange = useCallback((elements: readonly any[], appState: AppState) => {
     try {
-      localStorage.setItem('excalidraw_elements', JSON.stringify(elements));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(elements));
     } catch (e) {
       console.error("Error saving Excalidraw elements temporarily", e);
     }
@@ -26,7 +35,7 @@ export const ExcalidrawEditor: React.FC<ExcalidrawEditorProps> = ({ onClose }) =
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let initialElems: any[] = [];
   try {
-    const saved = localStorage.getItem('excalidraw_elements');
+    const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) initialElems = JSON.parse(saved);
   } catch (e) { }
 

@@ -4,7 +4,6 @@ import { ANATOMY_DATA, AnatomicalPart, AppMode } from './shared/types/index.ts';
 import { useHandControl } from './features/exploration/hooks/useHandControl.ts';
 import { InfoPanel } from './features/exploration/components/InfoPanel.tsx';
 import { VoiceControl } from './features/exploration/components/VoiceControl.tsx';
-const ExcalidrawEditor = React.lazy(() => import('./features/whiteboard/components/ExcalidrawEditor.tsx').then(m => ({ default: m.ExcalidrawEditor })));
 import { Evaluation } from './features/quiz/components/Evaluation.tsx';
 import { AnatomyModule } from './features/anatomy/AnatomyModule.tsx';
 import { AuthScreen } from './features/auth/components/AuthScreen.tsx';
@@ -344,31 +343,6 @@ const App: React.FC = () => {
         videoRef={videoRef}
         canvasRef={canvasRef}
       />
-
-      <div className="absolute bottom-28 left-6 z-50">
-        <button
-          onClick={() => setMode(mode === AppMode.DRAW ? AppMode.EXPLORE : AppMode.DRAW)}
-          className={`px-6 py-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all shadow-2xl backdrop-blur-md border ${mode === AppMode.DRAW
-            ? 'bg-red-600/90 border-red-400 text-white shadow-[0_0_20px_rgba(220,38,38,0.5)]'
-            : 'bg-indigo-600/90 border-indigo-400 text-white hover:bg-indigo-500/90 hover:scale-105'
-            }`}
-          title="Modo Pizarra (Anotaciones)"
-        >
-          {mode === AppMode.DRAW ? (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-          ) : (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-          )}
-        </button>
-      </div>
-
-      {mode === AppMode.DRAW && (
-        <ErrorBoundary label="Pizarra (Excalidraw)">
-          <React.Suspense fallback={<div className="absolute inset-0 z-40 flex items-center justify-center bg-gray-900/80 backdrop-blur-sm text-white text-lg font-semibold tracking-wide">Cargando pizarra...</div>}>
-            <ExcalidrawEditor onClose={() => setMode(AppMode.EXPLORE)} />
-          </React.Suspense>
-        </ErrorBoundary>
-      )}
 
       {isTransparencyLoading && (
         <div className="transparency-loader-overlay">

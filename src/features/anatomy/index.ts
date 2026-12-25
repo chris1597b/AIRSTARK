@@ -10,6 +10,7 @@ export { AnatomyModule } from './AnatomyModule.tsx';
 export { AnatomyPanel } from './components/AnatomyPanel.tsx';
 export { AnatomyTopBar } from './components/AnatomyTopBar.tsx';
 export { AnatomyViewer, ANATOMY_MODEL_SRC } from './components/AnatomyViewer.tsx';
+export { AnatomyWhiteboard } from './components/AnatomyWhiteboard.tsx';
 export { BODY_PARTS_3D_SAMPLE } from './data/bodyParts3d.ts';
 export type { BodyParts3dPartMetadata } from './data/bodyParts3d.ts';
 export { BODY_PARTS_3D_SOURCE } from './data/bodyParts3dMetadata.ts';
