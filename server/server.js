@@ -24,17 +24,25 @@ const GEMINI_MODELS = [
   "gemini-flash-latest",     // alias que apunta siempre a la última Flash
 ];
 
-// Pool de modelos gratuitos en OpenRouter — verificados en vivo (oct 2026)
-// Probe real: solo estos responden sin 429/403/503
+// Pool de modelos gratuitos en OpenRouter — verificados en vivo (dic 2026)
+// Se rotan de forma secuencial para no gastar la cuota diaria en paralelo.
 const FREE_MODELS = [
-  "nvidia/nemotron-3-ultra-550b-a55b:free",   // Mejor calidad, 550B params
-  "nvidia/nemotron-3.5-lightning:free",         // Rápido y confiable
-  "nvidia/nemotron-3.5-super-vl:free",          // Vision + lenguaje
-  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", // Bueno para razonamiento
-  "dots-studio/dots-3-note-preview:free",       // Bueno para texto estructurado
-  "cohere/north-mini-code:free",                // Buen seguimiento de instrucciones
-  "liquid/lfm-2.5-2.6b:free",                  // Ligero, fallback rápido
+  "nvidia/nemotron-3.5-lightning:free",                  // Rápido y confiable
+  "nvidia/nemotron-3.5-super-vl:free",                   // Vision + lenguaje
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",  // Bueno para razonamiento
+  "recursive/flint-v1.1:free",                           // Respaldo
+  "openrouter/free",                                     // Auto-router de respaldo
 ];
+
+// Límites de tiempo: OpenRouter hasta 35 s; respaldo Pollinations hasta 35 s.
+// El cliente espera hasta 100 s y reintenta si hace falta.
+const OPENROUTER_REQUEST_TIMEOUT_MS = 25000;
+const OPENROUTER_TOTAL_BUDGET_MS = 35000;
+const POLLINATIONS_URL = "https://text.pollinations.ai/openai";
+const POLLINATIONS_MODEL = "openai-fast";
+const POLLINATIONS_TIMEOUT_MS = 35000;
+// Si OpenRouter agota la cuota diaria gratuita, se omite un rato para no repetir 429.
+let openRouterBlockedUntil = 0;
 
 // Estado global de rotación
 let currentModelIndex = 0;
@@ -74,6 +82,10 @@ function isQuotaError(error) {
     code === 429 ||
     code === 503 ||
     code === 404 ||
+    code === 408 ||
+    error.name === "APIConnectionTimeoutError" ||
+    msg.includes("timed out") ||
+    msg.includes("timeout") ||
     msg.includes("quota") ||
     msg.includes("rate limit") ||
     msg.includes("resource_exhausted") ||
@@ -86,6 +98,78 @@ function isQuotaError(error) {
     msg.includes("unavailable") ||
     msg.includes("not available")
   );
+}
+
+/** Errores que indican que el modelo no está disponible por cuota o retiro */
+function isHardExhausted(error) {
+  const msg = (error.message || "").toLowerCase();
+  const code = error.status || error.statusCode || 0;
+  return (
+    code === 429 ||
+    code === 404 ||
+    msg.includes("quota") ||
+    msg.includes("rate limit") ||
+    msg.includes("not available") ||
+    msg.includes("no longer available")
+  );
+}
+
+/** Respaldo gratuito sin clave: API compatible con OpenAI de Pollinations.
+ * El plan anónimo permite 1 petición de texto cada ~45 s por IP; ante un 402
+ * se respeta el encabezado Retry-After y se reintenta una vez. */
+async function tryPollinations({ prompt, systemInstruction, forceJson }) {
+  const messages = [];
+  if (systemInstruction) messages.push({ role: "system", content: systemInstruction });
+  messages.push({ role: "user", content: prompt });
+
+  const startedAt = Date.now();
+  const maxTotalMs = 60000;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const remaining = maxTotalMs - (Date.now() - startedAt);
+    if (remaining <= 1000) break;
+
+    const response = await fetch(POLLINATIONS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: POLLINATIONS_MODEL,
+        messages,
+        temperature: 0.4,
+        ...(forceJson ? { response_format: { type: "json_object" } } : {}),
+      }),
+      signal: AbortSignal.timeout(Math.min(POLLINATIONS_TIMEOUT_MS, remaining)),
+    });
+
+    if (response.status === 402 && attempt === 0) {
+      const retryAfter = parseFloat(response.headers.get("retry-after") || "");
+      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 20000;
+      const budgetLeft = maxTotalMs - (Date.now() - startedAt);
+      if (waitMs + 5000 < budgetLeft) {
+        console.warn(`⏳ Pollinations 402; esperando ${Math.ceil(waitMs / 1000)} s (Retry-After)...`);
+        await new Promise((resolve) => setTimeout(resolve, waitMs + 500));
+        continue;
+      }
+    }
+
+    if (!response.ok) throw new Error(`Pollinations HTTP ${response.status}`);
+    const data = await response.json();
+    const text = data?.choices?.[0]?.message?.content || "";
+    if (!text.trim()) throw new Error("Respuesta vacía de Pollinations");
+
+    let parsedData;
+    try {
+      const cleanText = text.replace(/```json/g, "").replace(/```/g, "").trim();
+      parsedData = JSON.parse(cleanText);
+    } catch {
+      parsedData = { text };
+    }
+
+    console.log(`✅ Respuesta exitosa de ${POLLINATIONS_MODEL} (Pollinations) en ${Date.now() - startedAt} ms`);
+    return { parsedData, model: POLLINATIONS_MODEL };
+  }
+
+  throw new Error("Pollinations agotó su cupo temporal");
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -141,7 +225,7 @@ app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
     message: "Backend AIRSTARK funcionando",
-    provider: "Gemini (principal) + OpenRouter (fallback)",
+    provider: "Gemini (principal) + OpenRouter + Pollinations (respaldo)",
     geminiAvailable: !!GEMINI_API_KEY,
     modelsAvailable: FREE_MODELS.length,
     modelsExhausted: exhaustedModels.size,
@@ -196,80 +280,92 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // 2) OpenRouter como respaldo
-    if (!OPENROUTER_API_KEY) {
-      return res.status(503).json({
-        success: false,
-        error: "Gemini no está disponible y no hay OPENROUTER_API_KEY configurada",
-      });
-    }
-
-    const openai = new OpenAI({
-      baseURL: "https://openrouter.ai/api/v1",
-      apiKey: OPENROUTER_API_KEY,
-    });
-
     let lastError = null;
-    const maxAttempts = FREE_MODELS.length;
 
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const model = getNextModel();
-      console.log(`🤖 Intento ${attempt + 1}/${maxAttempts} → modelo: ${model}`);
+    // 2) OpenRouter como respaldo (rotación secuencial con presupuesto de tiempo)
+    if (OPENROUTER_API_KEY && Date.now() >= openRouterBlockedUntil) {
+      const openai = new OpenAI({
+        baseURL: "https://openrouter.ai/api/v1",
+        apiKey: OPENROUTER_API_KEY,
+        timeout: OPENROUTER_REQUEST_TIMEOUT_MS,
+        maxRetries: 0,
+      });
 
-      try {
-        const messages = [];
-        if (systemInstruction) {
-          messages.push({ role: "system", content: systemInstruction });
-        }
-        messages.push({ role: "user", content: prompt });
+      const messages = [];
+      if (systemInstruction) {
+        messages.push({ role: "system", content: systemInstruction });
+      }
+      messages.push({ role: "user", content: prompt });
 
-        const result = await openai.chat.completions.create({
-          model,
-          messages,
-          ...(forceJson ? { response_format: { type: "json_object" } } : {}),
-        });
+      // Se omite temporalmente lo que falló por cuota; si todo está exhausto, se reintenta el pool completo.
+      let modelsToTry = FREE_MODELS.filter((m) => !exhaustedModels.has(m));
+      if (modelsToTry.length === 0) {
+        exhaustedModels.clear();
+        modelsToTry = [...FREE_MODELS];
+      }
 
-        const text = result.choices?.[0]?.message?.content || "";
+      const startedAt = Date.now();
 
-        // Intentar parsear JSON si viene formateado
-        let parsedData;
+      for (const model of modelsToTry) {
+        const remaining = OPENROUTER_TOTAL_BUDGET_MS - (Date.now() - startedAt);
+        if (remaining <= 2000) break;
+
+        console.log(`🤖 OpenRouter → modelo: ${model}`);
         try {
-          const cleanText = text.replace(/```json/g, "").replace(/```/g, "").trim();
-          parsedData = JSON.parse(cleanText);
-        } catch {
-          parsedData = { text };
+          const result = await openai.chat.completions.create(
+            {
+              model,
+              messages,
+              ...(forceJson ? { response_format: { type: "json_object" } } : {}),
+            },
+            { timeout: Math.min(OPENROUTER_REQUEST_TIMEOUT_MS, remaining) }
+          );
+
+          const text = result.choices?.[0]?.message?.content || "";
+          if (!text.trim()) throw new Error("Respuesta vacía del modelo");
+
+          let parsedData;
+          try {
+            const cleanText = text.replace(/```json/g, "").replace(/```/g, "").trim();
+            parsedData = JSON.parse(cleanText);
+          } catch {
+            parsedData = { text };
+          }
+
+          const elapsedMs = Date.now() - startedAt;
+          console.log(`✅ Respuesta exitosa de ${model} (OpenRouter) en ${elapsedMs} ms`);
+          return res.json({
+            success: true,
+            data: parsedData,
+            metadata: { model, provider: "openrouter", elapsedMs },
+          });
+        } catch (error) {
+          lastError = error;
+          console.warn(`⚠️  Modelo ${model} falló: ${error.message}`);
+          if (isHardExhausted(error)) exhaustedModels.add(model);
+          if ((error.message || "").toLowerCase().includes("free-models-per-day")) {
+            openRouterBlockedUntil = Date.now() + 10 * 60 * 1000;
+            console.warn("⏸️  Cuota diaria gratuita de OpenRouter agotada; se usará el respaldo por 10 min.");
+            break;
+          }
         }
-
-        console.log(`✅ Respuesta exitosa de ${model} (OpenRouter)`);
-        return res.json({
-          success: true,
-          data: parsedData,
-          metadata: { model, attempt: attempt + 1, provider: "openrouter" },
-        });
-
-      } catch (error) {
-        lastError = error;
-        console.warn(`⚠️  Modelo ${model} falló: ${error.message}`);
-
-        if (isQuotaError(error)) {
-          console.warn(`🔄 Quota agotada en ${model}, rotando al siguiente modelo...`);
-          exhaustedModels.add(model);
-          continue; // Intentar con el siguiente modelo
-        }
-
-        // Error no relacionado con quota → no rotar, reportar de inmediato
-        console.error("❌ Error no recuperable:", error.message);
-        return res.status(500).json({
-          success: false,
-          error: "Error al procesar la solicitud",
-          details: error.message,
-          model,
-        });
       }
     }
 
-    // Si llegamos aquí, todos los modelos fallaron
-    console.error("❌ Todos los modelos del pool están exhaustos.");
+    // 3) Respaldo gratuito sin clave (Nemotron Lightning en Azure)
+    console.warn("OpenRouter no respondió; usando respaldo Pollinations...");
+    try {
+      const fallback = await tryPollinations({ prompt, systemInstruction, forceJson });
+      return res.json({
+        success: true,
+        data: fallback.parsedData,
+        metadata: { model: fallback.model, provider: "pollinations" },
+      });
+    } catch (fallbackError) {
+      lastError = fallbackError;
+      console.error("❌ Respaldo Pollinations falló:", fallbackError.message);
+    }
+
     return res.status(503).json({
       success: false,
       error: "Todos los modelos gratuitos están temporalmente agotados. Intenta de nuevo en unos minutos.",

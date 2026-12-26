@@ -98,7 +98,7 @@ const App: React.FC = () => {
     setLockedOrbit(null);
   }, []);
 
-  const { quizLoadState, startNewQuizRound } = useQuizRound(resetCamera);
+  const { quizLoadState, setQuizLoadState, startNewQuizRound } = useQuizRound(resetCamera);
 
   // Sync React camera-orbit state only when gesture MODE changes
   useEffect(() => {
@@ -329,6 +329,7 @@ const App: React.FC = () => {
             onNextQuestion={startNewQuizRound}
             correctAnswerName={quizTarget?.label}
             quizLoadState={quizLoadState}
+            setQuizLoadState={setQuizLoadState}
           />
         </ErrorBoundary>
       )}

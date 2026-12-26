@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnatomicalPart, AppMode, AsyncState } from '../../../shared/types/index.ts';
-import { MedicalData, sendChatMessage } from '../../../shared/lib/geminiService.ts';
+import { MedicalData, sendChatMessage, structureCustomClinicalCase, matchAnatomyStructure } from '../../../shared/lib/geminiService.ts';
 import { getFriendlyErrorMessage } from '../../../shared/utils/errorUtils.ts';
 import EKGMonitor from '../../navigation/components/EKGMonitor.tsx';
+import { CustomCaseChat } from '../../quiz/components/CustomCaseChat.tsx';
+import { useAppStore } from '../../../store/useAppStore.ts';
 
 interface ChatMessage {
     id: string;
@@ -20,6 +22,7 @@ interface InfoPanelProps {
     onNextQuestion?: () => void;
     correctAnswerName?: string;
     quizLoadState?: AsyncState<void>;
+    setQuizLoadState?: React.Dispatch<React.SetStateAction<AsyncState<void>>>;
 }
 
 export const InfoPanel: React.FC<InfoPanelProps> = ({
@@ -30,12 +33,30 @@ export const InfoPanel: React.FC<InfoPanelProps> = ({
     quizStatus,
     onNextQuestion,
     correctAnswerName,
-    quizLoadState
+    quizLoadState,
+    setQuizLoadState
 }) => {
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatInput, setChatInput] = useState('');
     const [chatState, setChatState] = useState<AsyncState<void>>({ status: 'idle' });
     const [isMinimized, setIsMinimized] = useState(false);
+    const [showCustomCase, setShowCustomCase] = useState(false);
+    const [customCaseRequest, setCustomCaseRequest] = useState<string | null>(null);
+    const customRequestId = useRef(0);
+
+    const setSelectedPart = useAppStore((s) => s.setSelectedPart);
+    const setQuizTarget = useAppStore((s) => s.setQuizTarget);
+    const setQuizQuestion = useAppStore((s) => s.setQuizQuestion);
+    const setQuizStatus = useAppStore((s) => s.setQuizStatus);
+
+    // Cierra el chat de caso personalizado al salir del módulo de casos.
+    useEffect(() => {
+        if (mode !== AppMode.QUIZ) {
+            setShowCustomCase(false);
+            customRequestId.current += 1;
+            setCustomCaseRequest(null);
+        }
+    }, [mode]);
 
     // Auto-expand panel when relevant content changes (new selection, new quiz question, or mode switch)
     useEffect(() => {
@@ -88,6 +109,65 @@ export const InfoPanel: React.FC<InfoPanelProps> = ({
         } catch (error: any) {
             setChatState({ status: 'error', message: getFriendlyErrorMessage(error) });
         }
+    };
+
+    // Estructura el caso personalizado en el panel del visor.
+    // Si la IA falla, reintenta en segundo plano; el usuario solo ve el loader.
+    const runCustomCase = async (input: string) => {
+        const requestId = ++customRequestId.current;
+        setSelectedPart(null);
+        setQuizTarget(null);
+        setQuizQuestion(null);
+        setQuizStatus('LOADING');
+        setQuizLoadState?.({ status: 'loading' });
+
+        const isCancelled = () => {
+            if (customRequestId.current !== requestId) return true;
+            const state = useAppStore.getState();
+            return state.mode !== AppMode.QUIZ || !!state.quizQuestion;
+        };
+
+        let attempt = 0;
+        while (!isCancelled()) {
+            attempt += 1;
+            try {
+                const result = await structureCustomClinicalCase(input);
+                if (isCancelled()) return;
+
+                const target = matchAnatomyStructure(result.estructura);
+                if (!target) {
+                    console.warn(
+                        `[Personalizar] Intento ${attempt}: estructura no reconocida ("${result.estructura || 'sin nombre'}"). Reintentando...`
+                    );
+                    await new Promise((resolve) => setTimeout(resolve, 2000));
+                    continue;
+                }
+
+                setQuizTarget(target);
+                setQuizQuestion(result.caso);
+                setQuizStatus('WAITING_FOR_USER');
+                setQuizLoadState?.({ status: 'success', data: undefined });
+                return;
+            } catch (error: any) {
+                if (isCancelled()) return;
+                console.warn(
+                    `[Personalizar] Intento ${attempt} sin respuesta (${error?.message || error}). Reintentando...`
+                );
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+            }
+        }
+    };
+
+    const handleCustomCaseSubmit = (input: string) => {
+        setShowCustomCase(false);
+        setCustomCaseRequest(input);
+        void runCustomCase(input);
+    };
+
+    const handleNextQuestion = () => {
+        customRequestId.current += 1;
+        setCustomCaseRequest(null);
+        onNextQuestion?.();
     };
 
     // === RENDER: LANDING CARD (No selection) ===
@@ -301,6 +381,16 @@ export const InfoPanel: React.FC<InfoPanelProps> = ({
                     {/* === QUIZ MODE === */}
                     {mode === AppMode.QUIZ && (
                         <div className="space-y-6">
+                            {/* Personalizar caso clínico */}
+                            <button
+                                onClick={() => setShowCustomCase(true)}
+                                className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-bold py-2.5 px-4 rounded-lg transition-all shadow-lg border border-red-500/40"
+                                title="Describe tu caso y la IA lo estructurará como un caso clínico real"
+                            >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
+                                Personalizar
+                            </button>
+
                             {/* The Vignette */}
                             <div className="bg-gray-800 p-5 rounded-lg border border-gray-700 shadow-inner relative overflow-hidden">
                                 <div className="absolute top-0 right-0 p-2 opacity-10">
@@ -308,17 +398,15 @@ export const InfoPanel: React.FC<InfoPanelProps> = ({
                                 </div>
                                 <h3 className="text-xs font-bold text-gray-500 uppercase mb-3">Caso Clínico (MIR/USMLE)</h3>
                                 <div className="text-lg text-white font-medium leading-relaxed font-serif">
-                                    {quizLoadState?.status === 'loading' || quizStatus === 'LOADING' ? (
-                                        <span className="animate-pulse text-gray-400">Analizando registros médicos... generando caso...</span>
-                                    ) : quizLoadState?.status === 'error' ? (
-                                        <div className="text-red-400 flex flex-col gap-2">
-                                            <span>{quizLoadState.message}</span>
-                                            <button
-                                              onClick={onNextQuestion}
-                                              className="text-xs bg-red-500/20 hover:bg-red-500/30 text-red-300 py-2 px-4 rounded-lg border border-red-500/30 transition-colors self-start mt-2"
-                                            >
-                                              Reintentar Generar
-                                            </button>
+                                    {quizLoadState?.status === 'loading' || quizStatus === 'LOADING' || !quizQuestion ? (
+                                        <div className="flex items-center gap-3 text-gray-400">
+                                            <svg className="w-5 h-5 animate-spin text-red-400 shrink-0" viewBox="0 0 24 24" fill="none">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                                            </svg>
+                                            <span className="animate-pulse text-base font-sans">
+                                                {customCaseRequest ? 'Estructurando tu caso clínico...' : 'Analizando registros médicos... generando caso...'}
+                                            </span>
                                         </div>
                                     ) : (
                                         `"${quizQuestion}"`
@@ -361,7 +449,7 @@ export const InfoPanel: React.FC<InfoPanelProps> = ({
                                         </div>
                                     </div>
                                     <button
-                                        onClick={onNextQuestion}
+                                        onClick={handleNextQuestion}
                                         className="w-full bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-bold py-3 px-4 rounded-lg transition-all shadow-lg flex items-center justify-center gap-2 transform hover:scale-[1.02]"
                                     >
                                         <span>Siguiente Caso Clínico</span>
@@ -374,6 +462,13 @@ export const InfoPanel: React.FC<InfoPanelProps> = ({
                 </div>
             )
             }
+
+            {showCustomCase && mode === AppMode.QUIZ && (
+                <CustomCaseChat
+                    onClose={() => setShowCustomCase(false)}
+                    onSubmit={handleCustomCaseSubmit}
+                />
+            )}
         </div >
     );
 };
