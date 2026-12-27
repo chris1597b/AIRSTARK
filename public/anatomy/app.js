@@ -34910,7 +34910,16 @@ void main() {
       hide: "Ocultar",
       dimRest: "Atenuar el resto del cuerpo",
       dim: "Atenuar",
-      source: (id, en) => `Fuente: BodyParts3D \xB7 ${id}<br>T\xE9rmino original: ${en}`
+      source: (id, en) => `Fuente: BodyParts3D \xB7 ${id}<br>T\xE9rmino original: ${en}`,
+      quizTitle: "Identifica la estructura",
+      quizSub: "Completa cada cuadro con una letra",
+      quizPh: "Escribe el nombre\u2026",
+      quizCheck: "Comprobar",
+      quizClear: "Limpiar",
+      quizOk: "\u2713 \xA1Correcto!",
+      quizRetry: "Incorrecto. Int\xE9ntalo de nuevo",
+      quizEmpty: "Completa todas las letras",
+      quizBox: (n) => `Cuadro ${n}`
     },
     en: {
       title: "Layered Anatomy",
@@ -34985,7 +34994,16 @@ void main() {
       hide: "Hide",
       dimRest: "Dim the rest of the body",
       dim: "Dim",
-      source: (id, en) => `Source: BodyParts3D \xB7 ${id}<br>Original term: ${en}`
+      source: (id, en) => `Source: BodyParts3D \xB7 ${id}<br>Original term: ${en}`,
+      quizTitle: "Identify the structure",
+      quizSub: "Fill each box with one letter",
+      quizPh: "Write the name\u2026",
+      quizCheck: "Check",
+      quizClear: "Clear",
+      quizOk: "\u2713 Correct!",
+      quizRetry: "Incorrect. Try again",
+      quizEmpty: "Fill in all letters",
+      quizBox: (n) => `Box ${n}`
     }
   };
 
@@ -35115,6 +35133,11 @@ void main() {
   var hiddenGroups = /* @__PURE__ */ new Set();
   var hiddenParts = /* @__PURE__ */ new Set();
   var isolated = null;
+  var quizLetters = [];
+  var quizKey = null;
+  var quizState = "";
+  var quizResetTimer = null;
+  var celebrationSpin = null;
   var selected = null;
   var anchorLocal = null;
   var focusMode = false;
@@ -35538,6 +35561,7 @@ void main() {
         fitView();
       });
       layoutGestureMenu();
+      renderIsolateQuiz();
       return;
     }
     $("#right").classList.remove("empty", "open");
@@ -35551,6 +35575,224 @@ void main() {
     <div class="src">${t("source", esc(selected), esc(P.p.en))}</div>`;
     box.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => ({ focus: focusSel, iso: toggleIsolate, hide: hideSel, dim: toggleDim })[b.dataset.act]()));
     layoutGestureMenu();
+    renderIsolateQuiz();
+  }
+  function normalizeQuizText(s) {
+    return norm(String(s || "")).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function triggerCelebrateSpin(ms = 1400) {
+    if (!selected || !PARTS[selected] || !PARTS[selected].mesh) return;
+    const box = new Box3().setFromObject(PARTS[selected].mesh);
+    const ctr = box.getCenter(new Vector3());
+    const off = camera.position.clone().sub(ctr);
+    const sph = new Spherical().setFromVector3(off);
+    celebrationSpin = {
+      ctr,
+      r: sph.radius,
+      phi: sph.phi,
+      theta0: sph.theta,
+      s: performance.now(),
+      ms: matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : ms
+    };
+    fly = null;
+  }
+  function clearQuizTimer() {
+    if (quizResetTimer) {
+      clearTimeout(quizResetTimer);
+      quizResetTimer = null;
+    }
+  }
+  function getQuizWords() {
+    if (!selected || !PARTS[selected]) return [];
+    const c = CONC[PARTS[selected].p.c];
+    const clean = normalizeQuizText(c.n).toUpperCase();
+    return clean ? clean.split(" ").filter(Boolean) : [];
+  }
+  function renderIsolateQuiz() {
+    const host = $("#isolateQuiz");
+    if (!host) return;
+    if (!isolated || isolated.size === 0 || !selected || !PARTS[selected]) {
+      clearQuizTimer();
+      host.hidden = true;
+      host.classList.remove("state-ok", "state-err");
+      host.innerHTML = "";
+      return;
+    }
+    const words = getQuizWords();
+    const targetLetters = words.join("");
+    if (!targetLetters) {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+    const newKey = `${lang}|${PARTS[selected].p.c}|${targetLetters}`;
+    if (quizKey !== newKey) {
+      clearQuizTimer();
+      quizKey = newKey;
+      quizLetters = new Array(targetLetters.length).fill("");
+      quizState = "";
+    }
+    host.hidden = false;
+    host.setAttribute("aria-label", t("quizTitle"));
+    host.classList.toggle("state-ok", quizState === "ok");
+    host.classList.toggle("state-err", quizState === "err");
+    let cellIdx = 0;
+    const wordsHtml = words.map((word) => {
+      const cells = [...word].map(() => {
+        const i = cellIdx++;
+        const ch = quizLetters[i] || "";
+        const sx = Math.round((Math.random() - 0.5) * 220);
+        const sy = Math.round(70 + Math.random() * 90);
+        const sr = Math.round((Math.random() - 0.5) * 260);
+        return `<input class="iq-cell${ch ? " filled" : ""}" type="text" inputmode="text" maxlength="1" data-iq-i="${i}" value="${esc(ch)}" style="--i:${i};--sx:${sx}px;--sy:${sy}px;--sr:${sr}deg" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="${esc(t("quizBox", i + 1))}">`;
+      }).join("");
+      return `<div class="iq-word">${cells}</div>`;
+    }).join("");
+    const statusText = quizState === "ok" ? t("quizOk") : quizState === "err" ? t("quizRetry") : quizState === "empty" ? t("quizEmpty") : "";
+    const statusCls = quizState === "ok" ? "ok" : quizState === "err" || quizState === "empty" ? "err" : "";
+    host.innerHTML = `<div class="iq-head">
+      <div class="iq-titles">
+        <div class="eyebrow">${t("quizTitle")}</div>
+        <div class="iq-sub">${t("quizSub")}</div>
+      </div>
+      <div class="iq-actions">
+        <button type="button" class="btn primary" data-iq="check">${t("quizCheck")}</button>
+        <button type="button" class="btn" data-iq="clear">${t("quizClear")}</button>
+      </div>
+    </div>
+    <div class="iq-words">${wordsHtml}</div>
+    <div class="iq-status ${statusCls}" data-iq-status>${esc(statusText)}</div>`;
+    const inputs = [...host.querySelectorAll(".iq-cell")];
+    const focusCell = (idx) => {
+      const clamped = Math.max(0, Math.min(inputs.length - 1, idx));
+      if (inputs[clamped]) {
+        inputs[clamped].focus();
+        inputs[clamped].select();
+      }
+    };
+    const updateStatus = (st, msg) => {
+      quizState = st;
+      host.classList.toggle("state-ok", st === "ok");
+      host.classList.toggle("state-err", st === "err");
+      const stEl = host.querySelector("[data-iq-status]");
+      if (stEl) {
+        stEl.textContent = msg;
+        stEl.className = `iq-status ${st === "ok" ? "ok" : st === "err" || st === "empty" ? "err" : ""}`;
+      }
+    };
+    const evaluateQuiz = () => {
+      if (quizState === "err") return;
+      const attempt = quizLetters.join("");
+      if (quizLetters.some((ch) => !ch)) {
+        updateStatus("empty", t("quizEmpty"));
+        const firstEmpty = quizLetters.findIndex((ch) => !ch);
+        if (firstEmpty >= 0) focusCell(firstEmpty);
+        return;
+      }
+      if (attempt === targetLetters) {
+        clearQuizTimer();
+        inputs.forEach((inp, idx) => {
+          inp.style.setProperty("--i", String(idx));
+          inp.blur();
+        });
+        updateStatus("ok", t("quizOk"));
+        triggerCelebrateSpin(1450);
+      } else {
+        clearQuizTimer();
+        inputs.forEach((inp, idx) => {
+          inp.style.setProperty("--i", String(idx));
+          inp.style.setProperty("--sx", `${Math.round((Math.random() - 0.5) * 240)}px`);
+          inp.style.setProperty("--sy", `${Math.round(70 + Math.random() * 95)}px`);
+          inp.style.setProperty("--sr", `${Math.round((Math.random() - 0.5) * 280)}deg`);
+          inp.blur();
+        });
+        updateStatus("err", t("quizRetry"));
+        quizResetTimer = setTimeout(() => {
+          quizResetTimer = null;
+          quizLetters = new Array(targetLetters.length).fill("");
+          quizState = "";
+          renderIsolateQuiz();
+          const first = host.querySelector('.iq-cell[data-iq-i="0"]');
+          if (first) first.focus();
+        }, 900);
+      }
+    };
+    inputs.forEach((inp, idx) => {
+      inp.addEventListener("input", () => {
+        if (quizState === "ok" || quizState === "err") {
+          quizState = "";
+          host.classList.remove("state-ok", "state-err");
+        }
+        const cleaned = normalizeQuizText(inp.value).replace(/\s+/g, "").toUpperCase();
+        if (!cleaned) {
+          quizLetters[idx] = "";
+          inp.value = "";
+          inp.classList.remove("filled");
+          updateStatus("", "");
+          return;
+        }
+        const ch = cleaned[cleaned.length - 1];
+        quizLetters[idx] = ch;
+        inp.value = ch;
+        inp.classList.add("filled");
+        updateStatus("", "");
+        if (idx < inputs.length - 1) {
+          focusCell(idx + 1);
+        } else if (quizLetters.every(Boolean)) {
+          evaluateQuiz();
+        }
+      });
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Backspace") {
+          if (!inp.value && idx > 0) {
+            e.preventDefault();
+            quizLetters[idx - 1] = "";
+            inputs[idx - 1].value = "";
+            inputs[idx - 1].classList.remove("filled");
+            focusCell(idx - 1);
+          } else {
+            quizLetters[idx] = "";
+            inp.classList.remove("filled");
+          }
+          updateStatus("", "");
+        } else if (e.key === "ArrowLeft" && idx > 0) {
+          e.preventDefault();
+          focusCell(idx - 1);
+        } else if (e.key === "ArrowRight" && idx < inputs.length - 1) {
+          e.preventDefault();
+          focusCell(idx + 1);
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          evaluateQuiz();
+        }
+      });
+      inp.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const text = normalizeQuizText((e.clipboardData || window.clipboardData).getData("text")).replace(/\s+/g, "").toUpperCase();
+        if (!text) return;
+        let pIdx = idx;
+        for (const ch of text) {
+          if (pIdx >= inputs.length) break;
+          quizLetters[pIdx] = ch;
+          inputs[pIdx].value = ch;
+          inputs[pIdx].classList.add("filled");
+          pIdx++;
+        }
+        if (quizLetters.every(Boolean)) evaluateQuiz();
+        else focusCell(Math.min(pIdx, inputs.length - 1));
+      });
+    });
+    const checkBtn = host.querySelector('[data-iq="check"]');
+    if (checkBtn) checkBtn.addEventListener("click", evaluateQuiz);
+    const clearBtn = host.querySelector('[data-iq="clear"]');
+    if (clearBtn) clearBtn.addEventListener("click", () => {
+      clearQuizTimer();
+      quizLetters = new Array(targetLetters.length).fill("");
+      quizState = "";
+      renderIsolateQuiz();
+      const first = host.querySelector('.iq-cell[data-iq-i="0"]');
+      if (first) first.focus();
+    });
   }
   function select(id, hitPoint, fly2) {
     const P = PARTS[id];
@@ -35638,6 +35880,12 @@ void main() {
   }
   function exitIsolate() {
     isolated = null;
+    clearQuizTimer();
+    celebrationSpin = null;
+    quizKey = null;
+    quizLetters = [];
+    quizState = "";
+    renderIsolateQuiz();
   }
   function toggleDim() {
     focusMode = !focusMode;
@@ -35647,6 +35895,7 @@ void main() {
   }
   var fly = null;
   function flyTo(pos, target, ms = 750) {
+    celebrationSpin = null;
     fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, s: performance.now(), ms: matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : ms };
   }
   var VIEWS = { front: [0, 0.95, 3.3], back: [0, 0.95, -3.3], right: [-3.3, 0.95, 0], left: [3.3, 0.95, 0], top: [0, 4.2, 0.35] };
@@ -36124,6 +36373,14 @@ void main() {
       camera.position.lerpVectors(fly.p0, fly.p1, k);
       controls.target.lerpVectors(fly.t0, fly.t1, k);
       if (k >= 1) fly = null;
+    } else if (celebrationSpin) {
+      let k = Math.min(1, (performance.now() - celebrationSpin.s) / celebrationSpin.ms);
+      const ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const theta = celebrationSpin.theta0 + ease * Math.PI * 2;
+      const off = new Vector3().setFromSpherical(new Spherical(celebrationSpin.r, celebrationSpin.phi, theta));
+      controls.target.copy(celebrationSpin.ctr);
+      camera.position.copy(celebrationSpin.ctr).add(off);
+      if (k >= 1) celebrationSpin = null;
     }
     controls.update();
     ghostMat.opacity = 0.06 + 0.03 * Math.sin(t2 * 3.2);
