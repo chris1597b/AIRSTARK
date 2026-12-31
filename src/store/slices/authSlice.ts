@@ -1,8 +1,8 @@
 import { StateCreator } from 'zustand';
 import { AuthenticatedUser } from '../../features/quiz/types/evaluation.ts';
-import { getStoredUser } from '../../features/auth/services/googleAuth.ts';
 import { supabase } from '../../services/supabaseClient.ts';
-import { mapSupabaseUserToAuthenticatedUser } from '../../features/auth/services/supabaseAuth.ts';
+import { callbackNotice } from '../../features/auth/services/authCallback.ts';
+import type { StudentProfile } from '../../features/auth/services/profileService.ts';
 
 export interface AuthSlice {
   user: AuthenticatedUser | null;
@@ -13,6 +13,15 @@ export interface AuthSlice {
   setAuthChecking: (isAuthChecking: boolean) => void;
   logout: () => void;
   checkAuthOnMount: () => void;
+  /** Perfil académico; `learning_level` sirve para adaptar el contenido. */
+  studentProfile: StudentProfile | null;
+  setStudentProfile: (profile: StudentProfile | null) => void;
+  /** El usuario llegó desde el enlace "restablecer contraseña". */
+  passwordRecovery: boolean;
+  setPasswordRecovery: (passwordRecovery: boolean) => void;
+  /** Aviso para la pantalla de acceso (p. ej. enlace vencido). */
+  authNotice: string | null;
+  setAuthNotice: (notice: string | null) => void;
 }
 
 export const createAuthSlice: StateCreator<AuthSlice> = (set) => ({
@@ -22,44 +31,16 @@ export const createAuthSlice: StateCreator<AuthSlice> = (set) => ({
   setUser: (user) => set({ user }),
   setAuthenticated: (isAuthenticated) => set({ isAuthenticated }),
   setAuthChecking: (isAuthChecking) => set({ isAuthChecking }),
-  logout: () => set({ user: null, isAuthenticated: false }),
+  logout: () => set({ user: null, isAuthenticated: false, studentProfile: null, passwordRecovery: false, authNotice: null }),
   checkAuthOnMount: () => {
-    // 1) Fuente preferente: sesión persistente de Supabase Auth (auth.uid()).
-    // Se consulta de forma asíncrona; mientras tanto isAuthChecking sigue true
-    // para no parpadear la pantalla de login en usuarios recurrentes.
-    if (!supabase) {
-      const stored = getStoredUser();
-      if (stored) {
-        set({ user: stored, isAuthenticated: true, isAuthChecking: false });
-      } else {
-        set({ isAuthChecking: false });
-      }
-      return;
-    }
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        set({
-          user: mapSupabaseUserToAuthenticatedUser(session.user),
-          isAuthenticated: true,
-          isAuthChecking: false,
-        });
-        return;
-      }
-      // 2) Fallback: sesión legacy GIS en sessionStorage (invitado/mock local).
-      const stored = getStoredUser();
-      if (stored) {
-        set({ user: stored, isAuthenticated: true, isAuthChecking: false });
-      } else {
-        set({ isAuthChecking: false });
-      }
-    }).catch(() => {
-      const stored = getStoredUser();
-      if (stored) {
-        set({ user: stored, isAuthenticated: true, isAuthChecking: false });
-      } else {
-        set({ isAuthChecking: false });
-      }
-    });
+    // Con Supabase, useSupabaseAuth restaura la sesión (evento INITIAL_SESSION)
+    // y apaga isAuthChecking. Sin Supabase no hay forma de identificarse.
+    if (!supabase) set({ isAuthChecking: false });
   },
+  studentProfile: null,
+  setStudentProfile: (studentProfile) => set({ studentProfile }),
+  passwordRecovery: false,
+  setPasswordRecovery: (passwordRecovery) => set({ passwordRecovery }),
+  authNotice: callbackNotice,
+  setAuthNotice: (authNotice) => set({ authNotice }),
 });

@@ -10,6 +10,9 @@ Genera contenido médico contextualizado o viñetas clínicas utilizando Google 
 
 **URL**: `http://localhost:3001/api/chat`
 **Content-Type**: `application/json`
+**Authorization**: `Bearer <access_token>` de Supabase Auth (obligatorio; sin él responde 401)
+
+Límites, códigos de error y variables de entorno: `server/README.md`.
 
 #### Cuerpo de la Petición (Request Body)
 

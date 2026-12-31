@@ -27,6 +27,16 @@ OPENROUTER_API_KEY=sk-or-v1-TU_API_KEY_AQUI
 PORT=3001
 ```
 
+`/api/chat` solo responde a usuarios con sesión de Supabase. Estas variables sirven igual en `server/.env` y en Vercel (Settings → Environment Variables):
+
+| Variable | Obligatoria | Uso |
+|---|---|---|
+| `SUPABASE_URL` | No, si existe `VITE_SUPABASE_URL` | Proyecto contra el que se valida el token. |
+| `SUPABASE_ANON_KEY` | No, si existe `VITE_SUPABASE_ANON_KEY` | Clave pública (publishable). **Nunca** la `service_role`. |
+| `ALLOWED_ORIGINS` | Solo si el frontend está en otro dominio | Orígenes permitidos por CORS, separados por comas: `https://app.ejemplo.com,https://ejemplo.com`. |
+
+En local, el servidor lee las `VITE_*` del `.env.local` de la raíz. En Vercel, el propio dominio del despliegue ya está permitido.
+
 ### 3. Instalar Dependencias & Iniciar
 
 ```bash
@@ -73,7 +83,7 @@ npm run dev:all
 ## 📡 API Endpoints
 
 ### `POST /api/chat`
-Procesa consultas usando el pool de modelos de OpenRouter.
+Procesa consultas usando el pool de modelos de OpenRouter. Requiere `Authorization: Bearer <access_token>` de Supabase Auth; en el frontend lo añade `src/shared/lib/chatClient.ts`.
 
 **Request:**
 ```json
@@ -93,6 +103,18 @@ Procesa consultas usando el pool de modelos de OpenRouter.
 }
 ```
 
+**Errores** (`{ "success": false, "error": "..." }`):
+
+| Código | Motivo |
+|---|---|
+| 400 | Falta el prompt o la petición no es válida. |
+| 401 | Falta el token, no es válido o caducó. |
+| 413 | `prompt` supera 24 000 caracteres o `systemInstruction` 4 000. |
+| 429 | Más de 12 consultas por minuto o 120 por hora. `Retry-After` indica los segundos de espera. |
+| 503 | Ningún modelo disponible, o no se pudo comprobar la sesión. |
+
+El conteo por usuario vive en Supabase (`consume_ai_quota()`, `supabase/migrations/0009_ai_usage.sql`) y es común a todas las instancias. Si la función no existe o no responde, `api/_lib/chatGuard.js` cuenta en memoria, que en Vercel es aproximado. Los límites de consultas están en los dos archivos: cámbialos a la vez.
+
 ### `GET /api/models`
 Lista los modelos del pool y su estado actual.
 
@@ -102,7 +124,8 @@ Health check con estado de los modelos.
 ## 🔒 Seguridad
 
 ✅ **API key protegida**: Solo existe en el servidor, nunca se expone al navegador
-✅ **CORS configurado**: Solo acepta peticiones del frontend local
+✅ **Sesión obligatoria**: Sin un token válido de Supabase, `/api/chat` responde 401
+✅ **CORS configurado**: Solo acepta el frontend local y los orígenes de `ALLOWED_ORIGINS`
 ✅ **.env en .gitignore**: Tu API key nunca se subirá a GitHub
 
 ## ⚠️ Importante

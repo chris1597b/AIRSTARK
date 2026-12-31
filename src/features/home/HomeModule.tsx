@@ -12,6 +12,9 @@ interface Props {
   /** Abre un órgano en la ruta integrada, dentro del módulo de Anatomía. */
   onOpenRoute: (organId: string, stage?: Stage) => void;
   userName?: string | null;
+  onOpenProfile: () => void;
+  /** Avisa cuando ya están el progreso, los repasos y la racha del estudiante. */
+  onReady?: () => void;
 }
 
 const STAGE_LABEL: Record<string, string> = {
@@ -27,7 +30,7 @@ const pct = (p: OrganProgress | undefined, r: OrganRoute) => {
 };
 
 /** Inicio: punto de partida del estudiante. Busca, continúa y repasa. */
-export const HomeModule: React.FC<Props> = ({ mode, setMode, onOpenRoute, userName }) => {
+export const HomeModule: React.FC<Props> = ({ mode, setMode, onOpenRoute, userName, onOpenProfile, onReady }) => {
   const [progress, setProgress] = useState<Record<string, OrganProgress>>({});
   const [reviews, setReviews] = useState<Record<string, ReviewItem>>({});
   const [streak, setStreak] = useState(0);
@@ -35,15 +38,17 @@ export const HomeModule: React.FC<Props> = ({ mode, setMode, onOpenRoute, userNa
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
 
   useEffect(() => {
-    loadProgress().then(setProgress);
-    loadReviews().then(setReviews);
-    loadStreak().then(setStreak);
+    void Promise.allSettled([
+      loadProgress().then(setProgress),
+      loadReviews().then(setReviews),
+      loadStreak().then(setStreak),
+    ]).then(() => onReady?.());
     const on = () => setOnline(true);
     const off = () => setOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
-  }, []);
+  }, [onReady]);
 
   const dueCount = useMemo(
     () => Object.values(reviews).filter((r) => isDue(r)).length,
@@ -87,9 +92,17 @@ export const HomeModule: React.FC<Props> = ({ mode, setMode, onOpenRoute, userNa
 
       <main className="mx-auto w-full max-w-5xl px-4 pb-20">
         <header className="mb-5">
-          <h1 className="m-0 text-[26px] font-bold leading-tight text-white">
-            {userName ? `Hola, ${userName.split(' ')[0]}` : 'Hola'}
-          </h1>
+          <div className="flex items-center justify-between gap-4">
+            <h1 className="m-0 text-[26px] font-bold leading-tight text-white">
+              {userName ? `Hola, ${userName.split(' ')[0]}` : 'Hola'}
+            </h1>
+            <button
+              onClick={onOpenProfile}
+              className="shrink-0 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-[13px] font-semibold text-slate-200 hover:border-cyan-500 hover:text-white"
+            >
+              Tu perfil
+            </button>
+          </div>
           <p className="m-0 mt-1 text-[13.5px] text-slate-400">
             Cada órgano se estudia completo: estructura, cómo funciona y qué pasa cuando falla.
           </p>
@@ -199,14 +212,9 @@ export const HomeModule: React.FC<Props> = ({ mode, setMode, onOpenRoute, userNa
           </ul>
         </section>
 
-        <section className="mt-6 grid gap-3 sm:grid-cols-2">
-          <button type="button" onClick={() => setMode(AppMode.EXPLORE)}
-            className="rounded-2xl border border-slate-700 bg-slate-800/40 p-4 text-left hover:border-teal-400/60 hover:bg-slate-800">
-            <span className="block text-[15px] font-bold text-white">Corazón con asistente de IA</span>
-            <span className="mt-1 block text-[12.5px] text-slate-400">El modelo detallado con puntos interactivos, voz y gestos.</span>
-          </button>
+        <section className="mt-6">
           <button type="button" onClick={() => setMode(AppMode.ANATOMY)}
-            className="rounded-2xl border border-slate-700 bg-slate-800/40 p-4 text-left hover:border-emerald-400/60 hover:bg-slate-800">
+            className="w-full rounded-2xl border border-slate-700 bg-slate-800/40 p-4 text-left hover:border-emerald-400/60 hover:bg-slate-800">
             <span className="block text-[15px] font-bold text-white">Atlas completo</span>
             <span className="mt-1 block text-[12.5px] text-slate-400">Todo el cuerpo por capas y sistemas, con búsqueda y pizarra.</span>
           </button>

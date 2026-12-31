@@ -18,12 +18,15 @@
  */
 
 import { supabase, supabaseUrl, supabaseAnonKey, isSupabaseConfigured, requireSupabase } from '../../../services/supabaseClient.ts';
-import type { User, Session } from '@supabase/supabase-js';
+import type { AuthChangeEvent, User, Session } from '@supabase/supabase-js';
 import type { AuthenticatedUser } from '../../quiz/types/evaluation.ts';
+import type { EmailLink } from './authCallback.ts';
+import { toProfileColumns, type StudentDetails } from './profileService.ts';
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
 
 export interface SupabaseAuthState {
+  event: AuthChangeEvent;
   user: User | null;
   session: Session | null;
 }
@@ -102,6 +105,84 @@ export async function signInWithGoogleSupabase(): Promise<void> {
   }
 }
 
+// ── Correo y contraseña ─────────────────────────────────────────────────────
+
+/** Error con mensaje listo para mostrar; `code` es el código de Supabase Auth. */
+export class AuthFlowError extends Error {
+  constructor(message: string, public readonly code?: string) {
+    super(message);
+  }
+}
+
+const AUTH_MESSAGES: Record<string, string> = {
+  invalid_credentials: 'El correo o la contraseña no son correctos.',
+  email_not_confirmed: 'Falta confirmar tu correo.',
+  user_already_exists: 'Ya existe una cuenta con este correo. Inicia sesión.',
+  email_exists: 'Ya existe una cuenta con este correo. Inicia sesión.',
+  weak_password: 'Esa contraseña es fácil de adivinar. Prueba con una más larga, con letras y números.',
+  same_password: 'La nueva contraseña debe ser distinta de la anterior.',
+  email_address_invalid: 'Ese correo no es válido. Revísalo.',
+  email_address_not_authorized: 'Todavía no podemos enviar correos a esta dirección. Entra con Google por ahora.',
+  over_email_send_rate_limit: 'Se enviaron demasiados correos. Espera unos minutos y vuelve a intentarlo.',
+  over_request_rate_limit: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
+  signup_disabled: 'El registro está cerrado por el momento.',
+};
+
+/** §29: el detalle técnico va a la consola, nunca a la pantalla. */
+function authFlowError(error: { message: string; code?: string }): AuthFlowError {
+  console.error('[AIRSTARK] Error de autenticación:', error.code, error.message);
+  return new AuthFlowError(
+    AUTH_MESSAGES[error.code ?? ''] ?? 'No pudimos completar la operación. Revisa tu conexión e inténtalo de nuevo.',
+    error.code,
+  );
+}
+
+/**
+ * Crea la cuenta. Los datos académicos viajan como metadatos y un trigger los
+ * guarda en student_profiles. Devuelve true si falta confirmar el correo.
+ */
+export async function signUpWithEmail(email: string, password: string, details: StudentDetails): Promise<boolean> {
+  const { data, error } = await requireSupabase().auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: window.location.origin, data: toProfileColumns(details) },
+  });
+  if (error) throw authFlowError(error);
+  return !data.session;
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<void> {
+  const { error } = await requireSupabase().auth.signInWithPassword({ email, password });
+  if (error) throw authFlowError(error);
+}
+
+export async function resendConfirmation(email: string): Promise<void> {
+  const { error } = await requireSupabase().auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: window.location.origin },
+  });
+  if (error) throw authFlowError(error);
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  const { error } = await requireSupabase().auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin,
+  });
+  if (error) throw authFlowError(error);
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  const { error } = await requireSupabase().auth.updateUser({ password });
+  if (error) throw authFlowError(error);
+}
+
+/** Canjea un enlace `?token_hash=…` de la plantilla de correo de AIRSTARK. */
+export async function verifyEmailLink(link: EmailLink): Promise<void> {
+  const { error } = await requireSupabase().auth.verifyOtp({ token_hash: link.tokenHash, type: link.type });
+  if (error) throw authFlowError(error);
+}
+
 // ── Obtener sesión actual ────────────────────────────────────────────────────
 
 /**
@@ -152,8 +233,9 @@ export function onSupabaseAuthStateChange(
 ): () => void {
   if (!supabase) return () => {};
   const { data: { subscription } } = supabase.auth.onAuthStateChange(
-    (_event, session) => {
+    (event, session) => {
       callback({
+        event,
         user: session?.user ?? null,
         session,
       });

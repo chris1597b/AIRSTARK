@@ -1,5 +1,5 @@
 /**
- * Módulo de Anatomía, al costado de Explorar.
+ * Módulo de Anatomía.
  *
  * - Módulo aislado del store, del corazón y del quiz.
  * - Visor 3D con el modelo de BodyParts3D y activar/ocultar por ID de concepto FMA.

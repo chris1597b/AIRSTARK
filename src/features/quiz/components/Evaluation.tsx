@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { LoadingScreen } from '../../../shared/ui/LoadingScreen.tsx';
 import { useAppStore } from '../../../store/useAppStore.ts';
 import { EvaluationDraft } from '../types/evaluation.ts';
 import { PanelView } from './views/PanelView.tsx';
@@ -28,6 +29,15 @@ export const Evaluation: React.FC<EvaluationProps> = ({ onExit }) => {
   // Perfil desde el store (sincronizado con Supabase Auth), no solo sessionStorage GIS.
   const currentUser = useAppStore((s) => s.user);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+
+  // Pantalla de carga hasta tener las sesiones del docente y la fuente de iconos.
+  const [sessionsReady, setSessionsReady] = useState(false);
+  const [iconsReady, setIconsReady] = useState(false);
+  const [skipLoading, setSkipLoading] = useState(false);
+  const handleSessionsLoaded = useCallback(() => setSessionsReady(true), []);
+  useEffect(() => {
+    document.fonts.load("24px 'Material Symbols Outlined'").catch(() => null).then(() => setIconsReady(true));
+  }, []);
 
   /** Iniciar flujo de NUEVA sesión: limpiar cualquier preset anterior (§21). */
   const handleNewSession = () => {
@@ -96,7 +106,7 @@ export const Evaluation: React.FC<EvaluationProps> = ({ onExit }) => {
             <h3 className="text-sm font-bold text-white max-w-[130px] truncate" title={currentUser?.name || 'Dr. Miller'}>
               {currentUser?.name || 'Dr. Miller'}
             </h3>
-            <p className="text-xs text-gray-400">Instructor Principal</p>
+            <p className="text-xs text-gray-400">Docente</p>
           </div>
         </div>
 
@@ -170,7 +180,7 @@ export const Evaluation: React.FC<EvaluationProps> = ({ onExit }) => {
         {/* Glow decorativo */}
         <div className="fixed top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-cyan-400/5 rounded-full blur-[120px] pointer-events-none -z-10" />
 
-        {activeTab === 'panel'        && <PanelView onNewSession={handleNewSession} onOpenSessionQR={(sessionId) => { setActiveSessionId(sessionId); setActiveTab('codigo_qr'); }} />}
+        {activeTab === 'panel'        && <PanelView onNewSession={handleNewSession} onOpenSessionQR={(sessionId) => { setActiveSessionId(sessionId); setActiveTab('codigo_qr'); }} onLoaded={handleSessionsLoaded} />}
         {activeTab === 'informacion'  && <InformacionView onNext={() => setActiveTab('modelo')} config={sessionConfig} setConfig={setEvaluationDraft} />}
         {activeTab === 'modelo'       && <ModeloView onNext={() => setActiveTab('cuestionario')} onCancel={() => setActiveTab('informacion')} config={sessionConfig} setConfig={setEvaluationDraft} />}
         {/* Nueva creación: limpiar preset para que CodigoQRView cree (no reutilice) la sesión (§21). */}
@@ -178,6 +188,12 @@ export const Evaluation: React.FC<EvaluationProps> = ({ onExit }) => {
         {activeTab === 'codigo_qr'    && <CodigoQRView onNavigateToStats={() => setActiveTab('estadisticas')} config={sessionConfig} onRetry={() => setActiveTab('cuestionario')} onSessionCreated={setActiveSessionId} presetSessionId={activeSessionId} />}
         {activeTab === 'estadisticas' && <EstadisticasView sessionId={activeSessionId} config={sessionConfig} />}
       </main>
+
+      <LoadingScreen
+        progress={20 + (sessionsReady ? 40 : 0) + (iconsReady ? 40 : 0)}
+        ready={skipLoading || (sessionsReady && iconsReady)}
+        onSkip={() => setSkipLoading(true)}
+      />
     </div>
   );
 };

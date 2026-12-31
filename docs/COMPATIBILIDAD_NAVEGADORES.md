@@ -1,5 +1,7 @@
 # AIRSTARK — Compatibilidad de navegadores, permisos y carga 3D
 
+> **Actualización (31 dic 2026):** se eliminaron los módulos Explorar, Navegación y Casos (visor del corazón, ficha de IA, voz, EKG) y el modo invitado. La app tiene Inicio, Anatomía y Evaluación. Lo que este documento dice de esos módulos es histórico.
+
 Fecha de revisión: 2026-12-16
 
 ## 1. Arquitectura (resumen)

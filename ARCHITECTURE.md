@@ -1,5 +1,7 @@
 # Documentación de Arquitectura del Sistema AIRSTARK (Actual)
 
+> **Actualización (31 dic 2026):** se eliminaron los módulos Explorar, Navegación y Casos (visor del corazón, ficha de IA, voz, EKG) y el modo invitado. La app tiene Inicio, Anatomía y Evaluación. Lo que este documento dice de esos módulos es histórico.
+
 ## 1. Visión General
 **AIRSTARK** (MedHeart AI) es una aplicación web interactiva y educativa, diseñada como un entorno inmersivo para la enseñanza y exploración de la anatomía cardíaca. El sistema proporciona un modelo 3D del corazón con el que se puede interactuar de múltiples formas (gestos, voz, interfaz gráfica). Además, incorpora herramientas avanzadas como una pizarra colaborativa, grabación de pantalla, monitoreo de signos vitales simulado (EKG) y escáneres CT, complementado con información clínica generada por Inteligencia Artificial (Google Gemini).
 

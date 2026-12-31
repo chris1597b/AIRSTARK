@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
+import { applyCors, guardChatRequest } from "./_lib/chatGuard.js";
 
 // ─── Pools de modelos (verificados el 31/10/2026 con las APIs oficiales) ───
 // Gemini: https://ai.google.dev/gemini-api/docs/models
@@ -137,14 +138,7 @@ async function tryOpenRouter({ prompt, systemInstruction, forceJson }) {
 }
 
 export default async function handler(req, res) {
-  // Enable CORS
-  res.setHeader("Access-Control-Allow-Credentials", "true");
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET,OPTIONS,POST");
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version"
-  );
+  applyCors(req, res);
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
@@ -155,11 +149,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { prompt, systemInstruction, forceJson = false } = req.body;
-
-    if (!prompt) {
-      return res.status(400).json({ success: false, error: "El prompt es requerido" });
-    }
+    const input = await guardChatRequest(req, res);
+    if (!input) return;
+    const { prompt, systemInstruction, forceJson } = input;
 
     // 1) Gemini primero (key ya existente en Vercel)
     let result = await tryGemini({ prompt, systemInstruction, forceJson });

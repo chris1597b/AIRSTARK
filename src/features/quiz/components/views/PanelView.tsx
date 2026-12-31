@@ -10,7 +10,7 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: 'bg-gray-700/40 text-gray-500 border-gray-700/30',
 };
 
-export const PanelView: React.FC<{ onNewSession: () => void; onOpenSessionQR: (sessionId: string) => void }> = ({ onNewSession, onOpenSessionQR }) => {
+export const PanelView: React.FC<{ onNewSession: () => void; onOpenSessionQR: (sessionId: string) => void; onLoaded?: () => void }> = ({ onNewSession, onOpenSessionQR, onLoaded }) => {
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
 
@@ -24,9 +24,13 @@ export const PanelView: React.FC<{ onNewSession: () => void; onOpenSessionQR: (s
     listSessions()
       .then((data) => { if (mounted) setSessions(data); })
       .catch((err) => { console.error('[AIRSTARK] Error cargando sesiones:', err); })
-      .finally(() => { if (mounted) setSessionsLoading(false); });
+      .finally(() => {
+        if (!mounted) return;
+        setSessionsLoading(false);
+        onLoaded?.();
+      });
     return () => { mounted = false; };
-  }, []);
+  }, [onLoaded]);
 
   return (
   <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col">

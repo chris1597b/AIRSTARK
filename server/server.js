@@ -1,11 +1,14 @@
+import { fileURLToPath } from "node:url";
 import express from "express";
-import cors from "cors";
 import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
+import { applyCors, guardChatRequest } from "../api/_lib/chatGuard.js";
 
 // Cargar variables de entorno
 dotenv.config();
+// Reutiliza VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY del frontend para validar sesiones.
+dotenv.config({ path: fileURLToPath(new URL("../.env.local", import.meta.url)) });
 
 const app = express();
 const parsedPort = parseInt(process.env.PORT, 10);
@@ -213,11 +216,12 @@ async function tryGemini({ prompt, systemInstruction, forceJson }) {
 }
 
 // Middleware
-app.use(cors({
-  origin: ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000"],
-  methods: ["GET", "POST"],
-  allowedHeaders: ["Content-Type", "Authorization"]
-}));
+const DEV_ORIGINS = ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000"];
+app.use((req, res, next) => {
+  applyCors(req, res, DEV_ORIGINS);
+  if (req.method === "OPTIONS") return res.status(200).end();
+  next();
+});
 app.use(express.json());
 
 // Health endpoint
@@ -248,19 +252,18 @@ app.get("/api/models", (_req, res) => {
 // POST /api/chat — endpoint principal con rotación automática
 // ──────────────────────────────────────────────────────────────────────────────
 app.post("/api/chat", async (req, res) => {
-  if (!GEMINI_API_KEY && !OPENROUTER_API_KEY) {
-    return res.status(500).json({
-      success: false,
-      error: "Ni GEMINI_API_KEY ni OPENROUTER_API_KEY están configuradas en server/.env",
-    });
-  }
-
   try {
-    const { prompt, systemInstruction, forceJson = false } = req.body;
+    const input = await guardChatRequest(req, res);
+    if (!input) return;
 
-    if (!prompt) {
-      return res.status(400).json({ success: false, error: "El prompt es requerido" });
+    if (!GEMINI_API_KEY && !OPENROUTER_API_KEY) {
+      return res.status(500).json({
+        success: false,
+        error: "Ni GEMINI_API_KEY ni OPENROUTER_API_KEY están configuradas en server/.env",
+      });
     }
+
+    const { prompt, systemInstruction, forceJson } = input;
 
     // 1) Gemini primero (igual que en Vercel)
     const geminiResult = await tryGemini({ prompt, systemInstruction, forceJson });
@@ -380,6 +383,17 @@ app.post("/api/chat", async (req, res) => {
       details: error.message,
     });
   }
+});
+
+// Cuerpo ilegible o demasiado grande para express.json(): responder en JSON, no en HTML
+app.use((error, _req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = error.status || 500;
+  if (status >= 500) console.error("❌ Error no controlado:", error);
+  const message = status === 413
+    ? "El texto es demasiado largo. Acórtalo e inténtalo de nuevo."
+    : status < 500 ? "La petición no es válida" : "Error interno del servidor";
+  res.status(status).json({ success: false, error: message });
 });
 
 // Start server

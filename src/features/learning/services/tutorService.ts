@@ -7,7 +7,7 @@
  * entregar la respuesta completa de entrada.
  */
 
-const BACKEND = (import.meta.env.VITE_BACKEND_URL as string | undefined) || '';
+import { postChat } from '../../../shared/lib/chatClient.ts';
 
 export interface TutorContext {
   organ: string;
@@ -61,30 +61,6 @@ Intento o duda del estudiante: ${studentAttempt}
 
 Nivel de ayuda solicitado: ${level} de 3. ${LEVELS[level]}`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45_000);
-  try {
-    const res = await fetch(`${BACKEND}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, systemInstruction, forceJson: false }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      let msg = res.statusText || `Error ${res.status}`;
-      try {
-        const body = await res.json();
-        if (body?.error) msg = body.error;
-      } catch { /* sin cuerpo JSON */ }
-      throw new Error(msg);
-    }
-    const result = await res.json();
-    if (!result.success) throw new Error(result.error || 'El tutor no respondió.');
-    return result.data?.text || (typeof result.data === 'string' ? result.data : 'Sin respuesta.');
-  } catch (e: any) {
-    if (e?.name === 'AbortError') throw new Error('El tutor tardó demasiado. Intenta de nuevo.');
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
+  const data = await postChat({ prompt, systemInstruction, forceJson: false }, 45_000);
+  return data?.text || (typeof data === 'string' ? data : 'Sin respuesta.');
 }

@@ -504,6 +504,32 @@ body.learn-hide-names #tip,body.learn-hide-names #label,body.learn-hide-names #l
 
 <div id="loader"><div class="lt"><span id="ltxt" data-i18n="loading">Cargando modelo anatómico…</span><span id="lpct">0 %</span></div><div class="bar"><i id="lbar"></i></div><div id="err" hidden></div></div>
 <div class="credit" data-i18n-html="credit">Modelo 3D: <a href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noopener">BodyParts3D</a> © DBCLS · <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.es" target="_blank" rel="noopener">CC BY-SA 2.1 JP</a> · adaptación CC BY-SA 4.0 · simplificado para web · uso educativo, no clínico · <a href="https://github.com/niuxito/human-body" target="_blank" rel="noopener">código en GitHub</a></div>
+<script>
+  /* Informa a AIRSTARK (React) del avance de la carga: descarga de los modelos (60 %)
+     y preparación (30 %). El final lo anuncia app.js con «airstark:ready». */
+  (function () {
+    if (window.parent === window) return;
+    /* Tamaño aproximado de cada models/*.js, en KB: solo reparte la barra. */
+    var KB = { esq: 2104, mus: 5805, ner: 2305, dig: 857, car: 768, end: 71, uri: 90, rep: 84, res: 320, teg: 685, lin: 97 };
+    var keys = Object.keys(KB);
+    var total = keys.reduce(function (a, k) { return a + KB[k]; }, 0);
+    var last = '';
+    var timer = setInterval(function () {
+      var models = window.ANAT_MODELS || {};
+      var got = keys.reduce(function (a, k) { return a + (models[k] ? KB[k] : 0); }, 0);
+      var bar = parseFloat(document.getElementById('lbar').style.width) || 0;
+      var err = document.getElementById('err');
+      var msg = {
+        type: 'airstark:progress',
+        progress: Math.round(60 * got / total + 0.3 * bar),
+        error: err.hidden ? '' : err.textContent
+      };
+      var key = msg.progress + msg.error;
+      if (key !== last) { last = key; window.parent.postMessage(msg, location.origin); }
+      if (document.getElementById('loader').classList.contains('done')) clearInterval(timer);
+    }, 150);
+  })();
+</script>
 <script src="data/anatomia.js"></script>
 <script src="models/esq.js"></script>
 <script src="models/mus.js"></script>

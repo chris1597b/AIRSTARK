@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMode } from '../../shared/types/index.ts';
 import { ModuleSelector } from '../../shared/ui/ModuleSelector.tsx';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary.tsx';
+import { LoadingScreen } from '../../shared/ui/LoadingScreen.tsx';
 import { downloadAnatomyPng } from './captureAnatomy.ts';
 import { formatRecordingTime, useAnatomyRecorder } from './hooks/useAnatomyRecorder.ts';
 import {
@@ -31,6 +32,8 @@ const ICON_BTN_IDLE =
 const ICON_BTN_ACTIVE =
   'bg-gray-800/95 text-teal-300 border-teal-500/50';
 
+const ATLAS_LOADING = { progress: 0, ready: false, error: null as string | null };
+
 interface AnatomyModuleProps {
   mode: AppMode;
   setMode: (mode: AppMode) => void;
@@ -40,7 +43,7 @@ interface AnatomyModuleProps {
 }
 
 /**
- * Módulo de Anatomía, al costado de Explorar.
+ * Módulo de Anatomía.
  *
  * Muestra el atlas completo clonado de https://github.com/niuxito/human-body
  * tal cual, sin modificar su interfaz. El sitio estático vive en
@@ -56,6 +59,7 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode, sta
   const [spin, setSpin] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [atlas, setAtlas] = useState(ATLAS_LOADING);
 
   /* ── Ruta integrada: estructura → función → clínica → repaso ───────────── */
   const bridge = useAtlasBridge(iframeRef);
@@ -177,15 +181,25 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode, sta
     if (!showWhiteboard) setViewMenuOpen(false);
   }, [showWhiteboard]);
 
-  // Botón «Pizarra» del encabezado del iframe → abre/cierra la pizarra.
+  // Mensajes del atlas: avance de la carga y botón «Pizarra» de su encabezado.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.source !== iframeRef.current?.contentWindow) return;
       if (event.data?.type === 'airstark:toggle-whiteboard') setShowWhiteboard((v) => !v);
+      if (event.data?.type === 'airstark:progress') {
+        const { progress, error } = event.data;
+        setAtlas((a) => (a.ready ? a : { progress, ready: false, error: error || null }));
+      }
+      if (event.data?.type === 'airstark:ready') setAtlas({ progress: 100, ready: true, error: null });
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
+
+  const reloadAtlas = () => {
+    setAtlas(ATLAS_LOADING);
+    iframeRef.current?.contentWindow?.location.reload();
+  };
 
   // Avisa al atlas si la pizarra está abierta para ocultar sus paneles.
   const syncWhiteboard = (open: boolean) => {
@@ -414,6 +428,14 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode, sta
       {arOpen && route && (
         <ARLauncher organId={route.id} organName={route.name} onClose={() => setArOpen(false)} />
       )}
+
+      <LoadingScreen
+        progress={atlas.progress}
+        ready={atlas.ready}
+        error={atlas.error}
+        onRetry={reloadAtlas}
+        onSkip={() => setAtlas((a) => ({ ...a, ready: true }))}
+      />
     </div>
   );
 };

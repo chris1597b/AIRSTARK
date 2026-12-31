@@ -14,17 +14,23 @@
  */
 
 import { useEffect } from 'react';
-import { onSupabaseAuthStateChange, mapSupabaseUserToAuthenticatedUser, signInWithGoogleSupabase, signOutSupabase } from '../services/supabaseAuth.ts';
+import { onSupabaseAuthStateChange, mapSupabaseUserToAuthenticatedUser, signInWithGoogleSupabase, signOutSupabase, verifyEmailLink } from '../services/supabaseAuth.ts';
+import { cleanCallbackUrl, emailLink, LINK_EXPIRED } from '../services/authCallback.ts';
+import { isSupabaseConfigured } from '../../../services/supabaseClient.ts';
 import { useAppStore } from '../../../store/useAppStore.ts';
 
 export function useSupabaseAuth() {
   const setUser = useAppStore((s) => s.setUser);
   const setAuthenticated = useAppStore((s) => s.setAuthenticated);
   const setAuthChecking = useAppStore((s) => s.setAuthChecking);
+  const setPasswordRecovery = useAppStore((s) => s.setPasswordRecovery);
+  const setAuthNotice = useAppStore((s) => s.setAuthNotice);
 
   useEffect(() => {
     // Suscribirse a cambios de estado de Supabase Auth
-    const unsubscribe = onSupabaseAuthStateChange(({ user }) => {
+    let verifyingLink = Boolean(emailLink) && isSupabaseConfigured;
+    const unsubscribe = onSupabaseAuthStateChange(({ event, user }) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
       if (user) {
         const mappedUser = mapSupabaseUserToAuthenticatedUser(user);
         setUser(mappedUser);
@@ -33,11 +39,21 @@ export function useSupabaseAuth() {
         setUser(null);
         setAuthenticated(false);
       }
-      setAuthChecking(false);
+      if (event === 'INITIAL_SESSION') cleanCallbackUrl();
+      if (!verifyingLink) setAuthChecking(false);
     });
 
+    if (emailLink && verifyingLink) {
+      verifyEmailLink(emailLink)
+        .catch(() => setAuthNotice(LINK_EXPIRED))
+        .finally(() => {
+          verifyingLink = false;
+          setAuthChecking(false);
+        });
+    }
+
     return unsubscribe;
-  }, [setUser, setAuthenticated, setAuthChecking]);
+  }, [setUser, setAuthenticated, setAuthChecking, setPasswordRecovery, setAuthNotice]);
 
   const loginWithGoogle = async () => {
     try {

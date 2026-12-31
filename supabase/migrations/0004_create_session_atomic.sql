@@ -30,11 +30,11 @@
 create or replace function public.create_session_atomic(
   p_name               text,
   p_description        text       default null,
-  p_activation_date    timestamptz,
-  p_duration_minutes   int,
+  p_activation_date    timestamptz default now(),
+  p_duration_minutes   int         default 30,
   p_model_key          text       default null,
   p_questions          jsonb      default null,
-  p_idempotency_key    uuid,
+  p_idempotency_key    uuid        default gen_random_uuid(),
   p_existing_eval_id   uuid       default null,
   p_teacher_name       text       default null
 )
