@@ -291,7 +291,7 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode, sta
         onLoad={() => syncWhiteboard(showWhiteboard)}
       />
 
-      {!showWhiteboard && !route && (
+      {!showWhiteboard && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100vw-1rem)]">
           <ModuleSelector mode={mode} setMode={setMode} className="bg-gray-900/90 backdrop-blur-xl border-gray-700/80 shadow-[0_8px_30px_rgba(0,0,0,0.6)]" />
         </div>
