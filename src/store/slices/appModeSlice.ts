@@ -7,6 +7,6 @@ export interface AppModeSlice {
 }
 
 export const createAppModeSlice: StateCreator<AppModeSlice> = (set) => ({
-  mode: AppMode.EXPLORE,
+  mode: AppMode.HOME,
   setMode: (mode) => set({ mode }),
 });

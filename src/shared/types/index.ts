@@ -16,6 +16,7 @@ export interface AnatomicalPart {
 }
 
 export enum AppMode {
+  HOME = 'HOME',
   EXPLORE = 'EXPLORE',
   ANATOMY = 'ANATOMY',
   NAVIGATION = 'NAVIGATION',

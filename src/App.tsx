@@ -6,6 +6,8 @@ import { InfoPanel } from './features/exploration/components/InfoPanel.tsx';
 import { VoiceControl } from './features/exploration/components/VoiceControl.tsx';
 import { Evaluation } from './features/quiz/components/Evaluation.tsx';
 import { AnatomyModule } from './features/anatomy/AnatomyModule.tsx';
+import { HomeModule } from './features/home/HomeModule.tsx';
+import type { Stage } from './features/learning/index.ts';
 import { AuthScreen } from './features/auth/components/AuthScreen.tsx';
 import { signOut } from './features/auth/services/googleAuth.ts';
 import { logout } from './features/quiz/services/evaluationApi.ts';
@@ -84,6 +86,13 @@ const App: React.FC = () => {
   const isTransparent = useAppStore((s) => s.isTransparent);
   const setIsTransparent = useAppStore((s) => s.setIsTransparent);
   const [lockedOrbit, setLockedOrbit] = useState<{ theta: number, phi: number } | null>(null);
+  // Órgano con el que abrir la ruta integrada al entrar al módulo de Anatomía.
+  const [startRoute, setStartRoute] = useState<{ organId: string; stage?: Stage } | null>(null);
+
+  const openRoute = useCallback((organId: string, stage?: Stage) => {
+    setStartRoute({ organId, stage });
+    setMode(AppMode.ANATOMY);
+  }, [setMode]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -318,7 +327,7 @@ const App: React.FC = () => {
         handleHotspotClick={handleHotspotClick}
       />
 
-      {mode !== AppMode.DRAW && (
+      {mode !== AppMode.DRAW && mode !== AppMode.HOME && (
         <ErrorBoundary label="Panel de IA">
           <InfoPanel
             selectedPart={selectedPart}
@@ -357,13 +366,26 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {modelLoadState.status === 'loading' && mode !== AppMode.ANATOMY && (
+      {modelLoadState.status === 'loading' && mode !== AppMode.ANATOMY && mode !== AppMode.HOME && (
         <ModelLoadingOverlay loadingProgress={loadingProgress} />
       )}
 
       {mode === AppMode.EVALUATION && <Evaluation onExit={() => setMode(AppMode.EXPLORE)} />}
 
-      {mode === AppMode.ANATOMY && <AnatomyModule mode={mode} setMode={setMode} />}
+      {mode === AppMode.ANATOMY && (
+        <AnatomyModule
+          mode={mode}
+          setMode={setMode}
+          startRoute={startRoute}
+          onRouteOpened={() => setStartRoute(null)}
+        />
+      )}
+
+      {mode === AppMode.HOME && (
+        <ErrorBoundary label="Inicio">
+          <HomeModule mode={mode} setMode={setMode} onOpenRoute={openRoute} userName={currentUser?.name ?? null} />
+        </ErrorBoundary>
+      )}
 
     </div>
   );

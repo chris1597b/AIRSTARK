@@ -1,9 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMode } from '../../shared/types/index.ts';
 import { ModuleSelector } from '../../shared/ui/ModuleSelector.tsx';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary.tsx';
 import { downloadAnatomyPng } from './captureAnatomy.ts';
 import { formatRecordingTime, useAnatomyRecorder } from './hooks/useAnatomyRecorder.ts';
+import {
+  ARLauncher,
+  RouteStation,
+  gradeReview,
+  loadReviews,
+  routeById,
+  routeForPart,
+  saveProgress,
+  scheduleReview,
+  structureFor,
+  useAtlasBridge,
+  type OrganRoute,
+  type ReviewItem,
+  type Stage,
+} from '../learning/index.ts';
 
 const AnatomyWhiteboard = React.lazy(() =>
   import('./components/AnatomyWhiteboard.tsx').then((m) => ({ default: m.AnatomyWhiteboard }))
@@ -19,6 +34,9 @@ const ICON_BTN_ACTIVE =
 interface AnatomyModuleProps {
   mode: AppMode;
   setMode: (mode: AppMode) => void;
+  /** Órgano y etapa con que abrir la ruta integrada (desde Inicio). */
+  startRoute?: { organId: string; stage?: Stage } | null;
+  onRouteOpened?: () => void;
 }
 
 /**
@@ -31,13 +49,91 @@ interface AnatomyModuleProps {
  * Encima se muestra el selector único de módulos de AIRSTARK.
  * Incluye la pizarra de anotaciones (Excalidraw), captura y grabación de pantalla.
  */
-export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) => {
+export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode, startRoute, onRouteOpened }) => {
   const [showWhiteboard, setShowWhiteboard] = useState(false);
   const [gestureOpen, setGestureOpen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [spin, setSpin] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  /* ── Ruta integrada: estructura → función → clínica → repaso ───────────── */
+  const bridge = useAtlasBridge(iframeRef);
+  const [route, setRoute] = useState<OrganRoute | null>(null);
+  const [stage, setStage] = useState<Stage>('estructura');
+  const [reviews, setReviews] = useState<Record<string, ReviewItem>>({});
+  const [arOpen, setArOpen] = useState(false);
+
+  useEffect(() => { loadReviews().then(setReviews); }, []);
+
+  // Abrir una ruta desde Inicio.
+  useEffect(() => {
+    if (!startRoute) return;
+    const r = routeById(startRoute.organId);
+    if (r) {
+      setRoute(r);
+      setStage(startRoute.stage ?? 'estructura');
+      setShowWhiteboard(false);
+    }
+    onRouteOpened?.();
+  }, [startRoute, onRouteOpened]);
+
+  // Al elegir una estructura en el atlas, se le ofrecen las acciones de su ruta.
+  useEffect(() => {
+    const part = bridge.part;
+    if (!part || route) return;
+    const r = routeForPart(part);
+    if (!r) {
+      bridge.setCard(null);
+      return;
+    }
+    const st = structureFor(r, part.name);
+    bridge.setCard({
+      name: part.name,
+      organ: r.id,
+      title: `Ruta integrada · ${r.name}`,
+      fn: st?.fn ?? '',
+      path: st?.path ?? '',
+      sim: r.sim.title,
+      cases: `${r.cases.length} caso${r.cases.length > 1 ? 's' : ''} con esta estructura`,
+      review: `Repaso de ${r.name}`,
+      ar: true,
+    });
+  }, [bridge.part, route, bridge]);
+
+  const openRoute = useCallback((organId: string, next: Stage) => {
+    const r = routeById(organId);
+    if (!r) return;
+    setRoute(r);
+    setStage(next);
+  }, []);
+
+  useEffect(() => {
+    bridge.onRoute((action, organ) => {
+      if (action === 'ar') { setArOpen(true); return; }
+      openRoute(organ, action === 'sim' ? 'simulacion' : action === 'case' ? 'caso' : 'repaso');
+    });
+  }, [bridge, openRoute]);
+
+  const closeRoute = useCallback(() => {
+    setRoute(null);
+    bridge.closeLearn();
+    bridge.setCard(null);
+  }, [bridge]);
+
+  const handleProgress = useCallback((patch: Parameters<typeof saveProgress>[1]) => {
+    if (route) void saveProgress(route.id, patch);
+  }, [route]);
+
+  const handleGrade = useCallback(async (itemId: string, organId: string, axis: string, ok: boolean) => {
+    const updated = await gradeReview(itemId, organId, axis, ok);
+    setReviews((prev) => ({ ...prev, [itemId]: updated }));
+  }, []);
+
+  const handleSchedule = useCallback((itemId: string, organId: string, axis: string) => {
+    void scheduleReview(itemId, organId, axis);
+  }, []);
+
   const {
     mediaRecorderSupported,
     isRecording,
@@ -171,14 +267,14 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
         onLoad={() => syncWhiteboard(showWhiteboard)}
       />
 
-      {!showWhiteboard && (
+      {!showWhiteboard && !route && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100vw-1rem)]">
           <ModuleSelector mode={mode} setMode={setMode} className="bg-gray-900/90 backdrop-blur-xl border-gray-700/80 shadow-[0_8px_30px_rgba(0,0,0,0.6)]" />
         </div>
       )}
 
       {/* Botones Grabar pantalla y Capturar pantalla (mismo tamaño y estilo que los iconos del atlas). */}
-      {!showWhiteboard && (
+      {!showWhiteboard && !route && (
         <div className="absolute top-3 right-[154px] max-[1540px]:top-14 max-[900px]:top-[100px] z-50 flex items-center gap-2">
           {renderMediaControls()}
         </div>
@@ -292,6 +388,31 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode }) =
             </React.Suspense>
           </ErrorBoundary>
         </>
+      )}
+
+      {route && !showWhiteboard && (
+        <ErrorBoundary label="Ruta integrada">
+          <RouteStation
+            route={route}
+            stage={stage}
+            setStage={setStage}
+            part={bridge.part}
+            clearPart={() => bridge.setPart(null)}
+            reviews={reviews}
+            organReady={bridge.organReady}
+            onLearn={bridge.openLearn}
+            onGoTo={bridge.goTo}
+            onClose={closeRoute}
+            onProgress={handleProgress}
+            onGrade={handleGrade}
+            onScheduleReview={handleSchedule}
+            onAR={() => setArOpen(true)}
+          />
+        </ErrorBoundary>
+      )}
+
+      {arOpen && route && (
+        <ARLauncher organId={route.id} organName={route.name} onClose={() => setArOpen(false)} />
       )}
     </div>
   );

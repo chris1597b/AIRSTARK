@@ -36417,6 +36417,335 @@ void main() {
       dot.setAttribute("cx", -99);
     }
   }
+  /* ======================================================================
+   * AIRSTARK · Puente de la Ruta integrada (anatomía ↔ simulación ↔ casos)
+   * ----------------------------------------------------------------------
+   * Bloque ADITIVO: no cambia la interfaz ni el comportamiento del atlas
+   * mientras el módulo Anatomía se usa por separado. Solo:
+   *   1. avisa a React qué estructura se eligió (airstark:select / deselect);
+   *   2. añade a la ficha los botones Simulación y Casos clínicos cuando
+   *      React responde que ese órgano tiene ruta (airstark:card);
+   *   3. en modo ruta (airstark:learn) aísla, resalta y anima el órgano, y al
+   *      salir devuelve el atlas exactamente a como estaba.
+   * ==================================================================== */
+  (function learnBridge() {
+    if (window.parent === window) return;
+    const ORIGIN = location.origin;
+    const post = (msg) => window.parent.postMessage(msg, ORIGIN);
+    const L = { open: false, cfg: null, saved: null, mats: new Map(), pulse: null, card: null, silent: false };
+    const baseName = (id) => BASE_CONC[PARTS[id].p.c].n;
+    const baseGroup = (id) => BASE_CONC[PARTS[id].p.c].g;
+    const describe = (id) => {
+      const c = BASE_CONC[PARTS[id].p.c];
+      return { id, name: c.n, group: c.g, sys: c.s, side: PARTS[id].p.sd || "" };
+    };
+    const has = (list, id) => !!list && (list.includes(baseName(id)) || list.includes("@" + baseGroup(id)));
+
+    /* ---------- 1. selección ---------- */
+    const baseRenderInfo = renderInfo;
+    renderInfo = function () {
+      baseRenderInfo();
+      renderRouteCard();
+    };
+    const baseSelect = select;
+    select = function (id, hitPoint, fly2) {
+      const before = selected;
+      baseSelect(id, hitPoint, fly2);
+      if (L.open) paint();
+      if (selected && !L.silent) {
+        if (selected !== before) L.card = null;
+        post({ type: "airstark:select", part: describe(selected), learn: L.open });
+        renderRouteCard();
+      }
+    };
+    const baseDeselect = deselect;
+    deselect = function () {
+      const had = selected;
+      baseDeselect();
+      if (L.open) paint();
+      if (had && !L.silent) {
+        L.card = null;
+        post({ type: "airstark:deselect", learn: L.open });
+      }
+    };
+
+    /* ---------- 2. ficha: acciones de la ruta ---------- */
+    function renderRouteCard() {
+      const box = $("#info");
+      const old = box.querySelector(".route");
+      if (old) old.remove();
+      if (!selected || !L.card || L.open || L.card.name !== baseName(selected)) return;
+      const k = L.card;
+      const el = document.createElement("section");
+      el.className = "route";
+      el.setAttribute("aria-label", "Ruta integrada");
+      const link = k.fn || k.path
+        ? `<dl class="route-link">${k.fn ? `<div><dt>Función</dt><dd>${esc(k.fn)}</dd></div>` : ""}${k.path ? `<div><dt>Si falla</dt><dd>${esc(k.path)}</dd></div>` : ""}</dl>`
+        : "";
+      el.innerHTML = `<div class="eyebrow">${esc(k.title)}</div>${link}
+        <div class="route-btns">
+          <button type="button" data-route="sim"><b>Simulación</b><span>${esc(k.sim)}</span></button>
+          <button type="button" data-route="case"><b>Casos clínicos</b><span>${esc(k.cases)}</span></button>
+        </div>
+        <div class="route-more">
+          <button type="button" data-route="review">${esc(k.review)}</button>
+          ${k.ar ? '<button type="button" data-route="ar">Ver en RA</button>' : ""}
+        </div>`;
+      el.querySelectorAll("[data-route]").forEach((b) => b.addEventListener("click", () => post({ type: "airstark:route", action: b.dataset.route, organ: k.organ })));
+      const anchor = box.querySelector(".actions");
+      if (anchor) anchor.after(el);
+      else box.appendChild(el);
+    }
+
+    /* ---------- 3. modo ruta ---------- */
+    function matFor(id, kind, tint) {
+      const p = PARTS[id].p;
+      const key = kind + "|" + id;
+      let m = L.mats.get(key);
+      if (!m) {
+        m = makeMat(BASE_CONC[p.c].s, p.col);
+        m.userData.route = true;
+        L.mats.set(key, m);
+      }
+      if (kind === "ghost") {
+        m.opacity = 0.13;
+        m.transparent = true;
+        m.depthWrite = false;
+        m.userData.glass.value = 1;
+      } else {
+        const c = new Color(tint || "#22d3ee");
+        m.color.set(p.col).lerp(c, 0.45);
+        m.emissive.copy(c);
+        m.emissiveIntensity = 0.22;
+      }
+      return m;
+    }
+    function paint() {
+      if (!L.open || !L.cfg) return;
+      for (const id in PARTS) {
+        const P = PARTS[id];
+        if (!P.mesh || !isolated || !isolated.has(id)) continue;
+        if (id === selected) continue;
+        const c = L.cfg;
+        if (has(c.highlight, id)) P.mesh.material = matFor(id, "hl", c.tint);
+        else if (has(c.ghost, id)) P.mesh.material = matFor(id, "ghost");
+        else P.mesh.material = materialFor(BASE_CONC[P.p.c].s, P.p.col);
+      }
+    }
+    function unpaint() {
+      for (const id in PARTS) {
+        const P = PARTS[id];
+        if (P.mesh && P.mesh.material && P.mesh.material.userData.route) P.mesh.material = materialFor(BASE_CONC[P.p.c].s, P.p.col);
+      }
+      L.mats.forEach((m) => m.dispose());
+      L.mats.clear();
+    }
+    function frame(anim) {
+      const box = new Box3();
+      let n = 0;
+      const frameOn = L.cfg.frame;
+      for (const id of isolated) {
+        const P = PARTS[id];
+        if (!P.mesh || (frameOn && !has(frameOn, id))) continue;
+        box.expandByObject(P.mesh);
+        n++;
+      }
+      if (!n) return;
+      const ctr = box.getCenter(new Vector3());
+      const r = box.getSize(new Vector3()).length() / 2;
+      const i = L.cfg.inset || {};
+      const fw = Math.max(80, innerWidth - (i.left || 0) - (i.right || 0));
+      const fh = Math.max(80, innerHeight - (i.top || 0) - (i.bottom || 0));
+      const half = Math.tan(camera.fov * Math.PI / 360);
+      const dist = Math.min(controls.maxDistance, Math.max(controls.minDistance * 1.4, r * 0.92 / (half * Math.min(1, fw / fh))));
+      const v = L.cfg.view || [0.35, 0.18, 1];
+      const pos = ctr.clone().add(new Vector3(v[0], v[1], v[2]).normalize().multiplyScalar(dist));
+      flyTo(pos, ctr, anim ? 750 : 1);
+    }
+    const baseFitView = fitView;
+    fitView = function () {
+      if (!L.open || !L.cfg) return baseFitView();
+      const W = innerWidth, H = innerHeight, i = L.cfg.inset || {};
+      const top = i.top || 0, bottom = i.bottom || 0, left = i.left || 0, right = i.right || 0;
+      camera.zoom = Math.max(0.2, (H - top - bottom) / H);
+      camera.setViewOffset(W, H, (right - left) / 2, (bottom - top) / 2, W, H);
+      camera.updateProjectionMatrix();
+    };
+    /* Los pulsos escalan cada pieza sobre el centro del órgano (latido, respiración). */
+    function resetPulse() {
+      for (const id in PARTS) {
+        const m = PARTS[id].mesh;
+        if (m && m.userData.rest) {
+          m.position.copy(m.userData.rest.p);
+          m.scale.copy(m.userData.rest.s);
+          delete m.userData.rest;
+        }
+      }
+      L.pulse = null;
+    }
+    function setupPulse() {
+      const c = L.cfg && L.cfg.pulse;
+      const phase = L.pulse ? L.pulse.phase : 0;
+      resetPulse();
+      if (!c || !c.bpm || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const ids = [...isolated].filter((id) => PARTS[id].mesh && (!c.targets || has(c.targets, id)));
+      if (!ids.length) return;
+      const box = new Box3();
+      ids.forEach((id) => box.expandByObject(PARTS[id].mesh));
+      const ctr = box.getCenter(new Vector3());
+      const items = ids.map((id) => {
+        const m = PARTS[id].mesh;
+        m.userData.rest = { p: m.position.clone(), s: m.scale.clone() };
+        return { m, p: m.position.clone(), s: m.scale.clone(), ctr: m.parent.worldToLocal(ctr.clone()) };
+      });
+      L.pulse = { items, bpm: c.bpm, amp: c.amp || 0.03, kind: c.kind || "beat", phase, last: performance.now() };
+    }
+    (function pulseLoop() {
+      requestAnimationFrame(pulseLoop);
+      const q = L.pulse;
+      if (!q) return;
+      const now = performance.now();
+      q.phase = (q.phase + (now - q.last) / 1e3 * q.bpm / 60) % 1;
+      q.last = now;
+      const x = q.phase;
+      const k = q.kind === "breath"
+        ? 1 + q.amp * (0.5 - 0.5 * Math.cos(2 * Math.PI * x))
+        : 1 - q.amp * (x < 0.35 ? Math.sin(Math.PI * x / 0.35) : 0);
+      for (const it of q.items) {
+        it.m.scale.copy(it.s).multiplyScalar(k);
+        it.m.position.copy(it.p).sub(it.ctr).multiplyScalar(k).add(it.ctr);
+      }
+    })();
+
+    function openLearn(cfg) {
+      if (!CONC) {
+        L.pending = cfg;
+        return;
+      }
+      const first = !L.open;
+      const organChanged = first || !L.cfg || L.cfg.key !== cfg.key;
+      if (first) {
+        L.saved = { isolated, focusMode, selected, pos: camera.position.clone(), tgt: controls.target.clone(), spin: controls.autoRotate };
+        L.silent = true;
+        closeGestureMenu();
+        closeViewMenu();
+        if (selected) baseDeselect();
+        L.silent = false;
+      }
+      const prevShow = L.cfg && JSON.stringify(L.cfg.show);
+      const prevInset = L.cfg && JSON.stringify(L.cfg.inset);
+      L.open = true;
+      L.cfg = cfg;
+      controls.autoRotate = false;
+      document.body.classList.add("learn-open");
+      document.body.classList.toggle("learn-hide-names", !!cfg.hideNames);
+      if (organChanged || prevShow !== JSON.stringify(cfg.show)) {
+        resetPulse();
+        if (selected) {
+          L.silent = true;
+          baseDeselect();
+          L.silent = false;
+        }
+        unpaint();
+        isolated = new Set(Object.keys(PARTS).filter((id) => has(cfg.show, id)));
+        focusMode = false;
+        applyVisibility();
+        applyOpacity();
+      }
+      if (cfg.clearSelection && selected) {
+        L.silent = true;
+        baseDeselect();
+        L.silent = false;
+      }
+      fitView();
+      paint();
+      setupPulse();
+      if (organChanged || prevShow !== JSON.stringify(cfg.show) || prevInset !== JSON.stringify(cfg.inset) || cfg.refocus) frame(!first);
+      if (isolated && [...isolated].every((id) => PARTS[id].mesh)) post({ type: "airstark:organ-ready" });
+    }
+    function closeLearn() {
+      if (!L.open) return;
+      const s = L.saved;
+      L.silent = true;
+      resetPulse();
+      if (selected) baseDeselect();
+      L.open = false;
+      L.cfg = null;
+      unpaint();
+      document.body.classList.remove("learn-open", "learn-hide-names");
+      isolated = s.isolated;
+      focusMode = s.focusMode;
+      controls.autoRotate = s.spin;
+      applyVisibility();
+      applyOpacity();
+      fly = null;
+      camera.position.copy(s.pos);
+      controls.target.copy(s.tgt);
+      if (s.selected) {
+        const fm = s.focusMode;
+        L.silent = false;
+        select(s.selected, null, false);
+        focusMode = fm;
+        applyOpacity();
+      } else baseRenderInfo();
+      L.silent = false;
+      layout();
+      fitView();
+    }
+    function goTo(name) {
+      const hit = DATA2.parts.find((p) => baseName(p.id) === name && PARTS[p.id].mesh);
+      if (!hit) {
+        L.pendingGo = name;
+        return;
+      }
+      L.pendingGo = null;
+      select(hit.id, null, true);
+      if (innerWidth <= 900) showTab("right");
+    }
+
+    addEventListener("message", (ev) => {
+      if (ev.source !== window.parent || ev.origin !== ORIGIN) return;
+      const d = ev.data;
+      if (!d || typeof d.type !== "string") return;
+      if (d.type === "airstark:learn") d.open ? openLearn(d.cfg) : (L.pending = null, closeLearn());
+      else if (d.type === "airstark:goto") goTo(d.name);
+      else if (d.type === "airstark:card") {
+        L.card = d.card;
+        renderRouteCard();
+      }
+    });
+
+    /* Las piezas llegan por sistemas: se vuelve a aplicar la ruta según van cargando. */
+    let seen = -1;
+    const watch = setInterval(() => {
+      if (!CONC) return;
+      const n = Object.keys(PARTS).reduce((a, id) => a + (PARTS[id].mesh ? 1 : 0), 0);
+      const done = $("#loader").classList.contains("done");
+      if (n !== seen) {
+        seen = n;
+        if (L.pending) {
+          const c = L.pending;
+          L.pending = null;
+          openLearn(c);
+        } else if (L.open) {
+          applyVisibility();
+          paint();
+          setupPulse();
+          frame(false);
+        }
+        if (L.pendingGo) goTo(L.pendingGo);
+        const need = L.open && isolated ? [...isolated].every((id) => PARTS[id].mesh) : done;
+        if (need) post({ type: "airstark:organ-ready" });
+      }
+      if (done) {
+        clearInterval(watch);
+        post({ type: "airstark:ready" });
+      }
+    }, 150);
+    post({ type: "airstark:hello" });
+    /* Si React montó antes que este bloque, su primera orden se perdió: se le pide de nuevo. */
+    addEventListener("load", () => post({ type: "airstark:hello" }));
+  })();
   tick();
   boot().catch((err) => {
     $("#err").hidden = false;

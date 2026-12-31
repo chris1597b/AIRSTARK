@@ -391,6 +391,27 @@ body.wb-open #right.gopen{background:transparent!important;border-color:transpar
 body.wb-open #right.gopen::before,
 body.wb-open #right.gopen .pbody{display:none!important}
 body.wb-open .gpanel{top:4.75rem!important}
+
+/* ---------- Ruta integrada (aditivo): acciones en la ficha y modo ruta */
+.route{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;background:linear-gradient(180deg,rgba(8,51,68,.55),rgba(17,24,39,.35));border:1px solid rgba(34,211,238,.38)}
+.route .eyebrow{letter-spacing:.12em;color:#67e8f9;line-height:1.35}
+.route-link{margin:0;display:grid;gap:8px}
+.route-link div{display:grid;grid-template-columns:58px 1fr;gap:10px;align-items:baseline}
+.route-link dt{font-size:11px;font-weight:700;color:#67e8f9}
+.route-link dd{margin:0;font-size:12.5px;line-height:1.5;color:var(--tx2)}
+.route-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.route-btns button{display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px 12px;border-radius:12px;cursor:pointer;border:1px solid rgba(34,211,238,.45);background:rgba(8,145,178,.22);color:var(--tx);transition:background .15s,border-color .15s}
+.route-btns button:hover{background:rgba(8,145,178,.42);border-color:#22d3ee}
+.route-btns button b{font-size:13.5px}
+.route-btns button span{font-size:11.5px;line-height:1.35;color:#a5f3fc}
+.route-btns button[data-route="case"]{border-color:rgba(251,113,133,.45);background:rgba(159,18,57,.24)}
+.route-btns button[data-route="case"]:hover{background:rgba(159,18,57,.44);border-color:#fb7185}
+.route-btns button[data-route="case"] span{color:#fecdd3}
+.route-more{display:flex;flex-wrap:wrap;gap:6px}
+.route-more button{flex:1 1 auto;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--tx2);font-size:12px;font-weight:600;cursor:pointer}
+.route-more button:hover{color:var(--tx);border-color:rgba(45,212,191,.45)}
+body.learn-open #left,body.learn-open #right,body.learn-open .brand,body.learn-open .views,body.learn-open .tabs,body.learn-open .credit,body.learn-open #isolateQuiz{display:none!important}
+body.learn-hide-names #tip,body.learn-hide-names #label,body.learn-hide-names #labelLayer svg{display:none!important}
 </style>
 </head>
 <body>
