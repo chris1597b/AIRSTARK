@@ -164,15 +164,22 @@ export const HomeModule: React.FC<Props> = ({ mode, setMode, onOpenRoute, userNa
           <section className="mb-6">
             <h2 className="mb-2 text-[12px] font-bold uppercase tracking-wider text-cyan-300">Continuar estudiando</h2>
             <button type="button" onClick={() => onOpenRoute(resume.route.id, (resume.p.lastStage as Stage) ?? 'estructura')}
-              className="w-full rounded-2xl border border-slate-700 bg-slate-800/50 p-4 text-left hover:border-cyan-400/60 hover:bg-slate-800">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[17px] font-bold text-white">{resume.route.name}</span>
-                <span className="text-[12px] text-slate-400">{STAGE_LABEL[resume.p.lastStage ?? 'estructura']}</span>
-              </div>
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
-                <div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400" style={{ width: `${pct(resume.p, resume.route)}%` }} />
-              </div>
-              <span className="mt-1.5 block text-[11.5px] text-slate-400">{pct(resume.p, resume.route)} % de la ruta</span>
+              className="group flex w-full items-center gap-4 overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900/60 p-3.5 text-left shadow-[0_12px_32px_rgba(0,0,0,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-400/60 hover:shadow-[0_18px_44px_rgba(8,145,178,0.22)]">
+              <span className="relative block h-[72px] w-[115px] shrink-0 overflow-hidden rounded-xl bg-[#060b14]">
+                <img src={`/images/organs/${resume.route.id}.webp`} alt="" loading="lazy" decoding="async"
+                  className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]" />
+                <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 to-transparent" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-[17px] font-bold text-white">{resume.route.name}</span>
+                  <span className="shrink-0 rounded-full border border-slate-700/70 bg-slate-800/70 px-2 py-0.5 text-[11px] font-semibold text-cyan-100">{STAGE_LABEL[resume.p.lastStage ?? 'estructura']}</span>
+                </span>
+                <span className="mt-2.5 block h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <span className="block h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400" style={{ width: `${pct(resume.p, resume.route)}%` }} />
+                </span>
+                <span className="mt-1.5 block text-[11.5px] text-slate-400">{pct(resume.p, resume.route)} % de la ruta</span>
+              </span>
             </button>
           </section>
         )}
@@ -189,22 +196,37 @@ export const HomeModule: React.FC<Props> = ({ mode, setMode, onOpenRoute, userNa
               return (
                 <li key={r.id}>
                   <button type="button" onClick={() => onOpenRoute(r.id)}
-                    className="flex h-full w-full flex-col rounded-2xl border border-slate-700 bg-slate-800/40 p-4 text-left transition-colors hover:border-cyan-400/60 hover:bg-slate-800">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-[16px] font-bold leading-tight text-white">{r.name}</span>
-                      <span className="shrink-0 rounded-full bg-slate-700/70 px-2 py-0.5 text-[10.5px] font-semibold text-slate-300">{r.system}</span>
-                    </div>
-                    <span className="mt-2 flex-1 text-[12.5px] leading-snug text-slate-400">{r.hook}</span>
-                    <span className="mt-3 flex flex-wrap gap-1 text-[10.5px] text-slate-500">
-                      <span className="rounded bg-slate-700/50 px-1.5 py-0.5">{r.structures.length} estructuras</span>
-                      <span className="rounded bg-slate-700/50 px-1.5 py-0.5">{r.sim.scenarios.length} escenarios</span>
-                      <span className="rounded bg-slate-700/50 px-1.5 py-0.5">{r.cases.length} caso{r.cases.length > 1 ? 's' : ''}</span>
+                    className="group flex h-full w-full flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900/60 p-0 text-left shadow-[0_12px_32px_rgba(0,0,0,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-400/60 hover:shadow-[0_18px_44px_rgba(8,145,178,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70">
+                    <span className="relative block aspect-[16/10] w-full overflow-hidden bg-[#060b14]">
+                      <img
+                        src={`/images/organs/${r.id}.webp`}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                      />
+                      <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/15 to-transparent" />
+                      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                      <span className="absolute right-3 top-3 rounded-full border border-white/10 bg-slate-950/70 px-2.5 py-1 text-[10.5px] font-semibold text-cyan-100 backdrop-blur-md">{r.system}</span>
+                      {done > 0 && (
+                        <span className="absolute left-3 top-3 rounded-full border border-cyan-400/30 bg-slate-950/70 px-2 py-1 text-[10.5px] font-bold text-cyan-200 tabular-nums backdrop-blur-md">{done} %</span>
+                      )}
                     </span>
-                    {done > 0 && (
-                      <span className="mt-2.5 block h-1 w-full overflow-hidden rounded-full bg-slate-700">
-                        <span className="block h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400" style={{ width: `${done}%` }} />
+                    <span className="flex flex-1 flex-col p-4">
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="text-[16px] font-bold leading-tight text-white">{r.name}</span>
+                        <span aria-hidden="true" className="mt-0.5 shrink-0 text-[14px] text-cyan-400/70 transition-all duration-300 group-hover:translate-x-0.5 group-hover:text-cyan-300">→</span>
                       </span>
-                    )}
+                      <span className="mt-1.5 flex-1 text-[12.5px] leading-snug text-slate-400">{r.hook}</span>
+                      <span className="mt-3 flex flex-wrap gap-1 text-[10.5px] text-slate-400">
+                        <span className="rounded-md border border-slate-700/70 bg-slate-800/70 px-1.5 py-0.5">{r.structures.length} estructuras</span>
+                        <span className="rounded-md border border-slate-700/70 bg-slate-800/70 px-1.5 py-0.5">{r.sim.scenarios.length} escenarios</span>
+                        <span className="rounded-md border border-slate-700/70 bg-slate-800/70 px-1.5 py-0.5">{r.cases.length} caso{r.cases.length > 1 ? 's' : ''}</span>
+                      </span>
+                      <span className="mt-3 block h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                        <span className="block h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-[width] duration-500" style={{ width: `${done}%` }} />
+                      </span>
+                    </span>
                   </button>
                 </li>
               );
