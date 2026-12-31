@@ -7,6 +7,7 @@ import { downloadAnatomyPng } from './captureAnatomy.ts';
 import { formatRecordingTime, useAnatomyRecorder } from './hooks/useAnatomyRecorder.ts';
 import {
   ARLauncher,
+  ROUTES,
   RouteStation,
   gradeReview,
   loadReviews,
@@ -31,6 +32,12 @@ const ICON_BTN_IDLE =
   'bg-gray-800/90 text-white border-gray-700 hover:text-teal-200 hover:border-teal-500/50';
 const ICON_BTN_ACTIVE =
   'bg-gray-800/95 text-teal-300 border-teal-500/50';
+
+/** Etapa que abre cada botón del atlas; elegir un órgano de la lista empieza por la estructura. */
+const ROUTE_STAGES: Record<string, Stage> = { open: 'estructura', sim: 'simulacion', case: 'caso', review: 'repaso' };
+
+/** Los mismos órganos de Inicio, para el botón «Órganos» del atlas. */
+const ORGANS = ROUTES.map(({ id, name, system }) => ({ id, name, system }));
 
 const ATLAS_LOADING = { progress: 0, ready: false, error: null as string | null };
 
@@ -115,7 +122,7 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode, sta
   useEffect(() => {
     bridge.onRoute((action, organ) => {
       if (action === 'ar') { setArOpen(true); return; }
-      openRoute(organ, action === 'sim' ? 'simulacion' : action === 'case' ? 'caso' : 'repaso');
+      openRoute(organ, ROUTE_STAGES[action] ?? 'estructura');
     });
   }, [bridge, openRoute]);
 
@@ -181,11 +188,14 @@ export const AnatomyModule: React.FC<AnatomyModuleProps> = ({ mode, setMode, sta
     if (!showWhiteboard) setViewMenuOpen(false);
   }, [showWhiteboard]);
 
-  // Mensajes del atlas: avance de la carga y botón «Pizarra» de su encabezado.
+  // Mensajes del atlas: avance de la carga, botón «Pizarra» y lista de órganos.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.source !== iframeRef.current?.contentWindow) return;
       if (event.data?.type === 'airstark:toggle-whiteboard') setShowWhiteboard((v) => !v);
+      if (event.data?.type === 'airstark:hello') {
+        iframeRef.current?.contentWindow?.postMessage({ type: 'airstark:organs', organs: ORGANS }, window.location.origin);
+      }
       if (event.data?.type === 'airstark:progress') {
         const { progress, error } = event.data;
         setAtlas((a) => (a.ready ? a : { progress, ready: false, error: error || null }));
