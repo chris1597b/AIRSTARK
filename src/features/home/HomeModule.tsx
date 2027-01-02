@@ -236,9 +236,25 @@ export const HomeModule: React.FC<Props> = ({ mode, setMode, onOpenRoute, userNa
 
         <section className="mt-6">
           <button type="button" onClick={() => setMode(AppMode.ANATOMY)}
-            className="w-full rounded-2xl border border-slate-700 bg-slate-800/40 p-4 text-left hover:border-emerald-400/60 hover:bg-slate-800">
-            <span className="block text-[15px] font-bold text-white">Atlas completo</span>
-            <span className="mt-1 block text-[12.5px] text-slate-400">Todo el cuerpo por capas y sistemas, con búsqueda y pizarra.</span>
+            className="group flex w-full flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900/60 p-0 text-left shadow-[0_12px_32px_rgba(0,0,0,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-400/60 hover:shadow-[0_18px_44px_rgba(8,145,178,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70">
+            <span className="relative block aspect-video w-full overflow-hidden bg-[#060b14]">
+              <img
+                src="/images/atlas.webp"
+                alt="Guía de funciones del atlas de anatomía interactiva 3D"
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+              />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/80 to-transparent" />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+            </span>
+            <span className="flex items-center justify-between gap-3 p-4">
+              <span className="min-w-0">
+                <span className="block text-[16px] font-bold leading-tight text-white">Atlas completo</span>
+                <span className="mt-1 block text-[12.5px] text-slate-400">Todo el cuerpo por capas y sistemas, con búsqueda y pizarra.</span>
+              </span>
+              <span aria-hidden="true" className="shrink-0 text-[14px] text-cyan-400/70 transition-all duration-300 group-hover:translate-x-0.5 group-hover:text-cyan-300">→</span>
+            </span>
           </button>
         </section>
 
